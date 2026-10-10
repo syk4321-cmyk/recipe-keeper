@@ -483,7 +483,7 @@ function Chip({ active, children, onClick, style }) {
 // 나중에 파트너스 딥링크로 바꿀 때는 이 두 함수만 수정하면 돼요.
 // COUPANG_PARTNERS_ID: 쿠팡 파트너스 가입 시 발급된 ID (AF로 시작), lptag 파라미터로
 // 붙여서 이 링크로 발생한 구매에 수수료가 연결되도록 함.
-const COUPANG_PARTNERS_ID = "AF4565355";
+const COUPANG_PARTNERS_ID = "AF2277815";
 
 function getCoupangSearchUrl(query) {
   return `https://www.coupang.com/np/search?q=${encodeURIComponent(query)}&lptag=${COUPANG_PARTNERS_ID}`;
