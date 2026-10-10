@@ -36,6 +36,9 @@ minimumReleaseAgeExclude:
 
 packages:
   - artifacts/*
+  # 구글 로그인 재현 실험용 테스트 앱 — 쿡마크 본 앱과 별개라 워크스페이스에서 제외
+  # (포함되면 pnpm-lock.yaml과 안 맞아 Netlify 배포가 실패함)
+  - '!artifacts/logintest-app'
   - lib/*
   - lib/integrations/*
   - scripts
