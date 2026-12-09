@@ -38,6 +38,16 @@ const CATEGORIES = ["한식", "중식", "일식", "양식", "디저트", "기타
 // 앱 전체를 통틀어 하루에 AI 채팅으로 물어볼 수 있는 최대 횟수 (레시피별이 아니라 유저당 1개로 통합 집계)
 const CHAT_DAILY_LIMIT = 10;
 
+// 쿠키 대화 기록 저장 — 레시피별(장바구니는 따로 1개)로 Firestore에 남겨서 창을 닫거나 앱을 다시 켜도 이어서 볼 수 있어요.
+// 저장은 최근 CHAT_STORE_LIMIT개 메시지까지만, AI에게 맥락으로 보내는 건 최근 CHAT_API_HISTORY_LIMIT개까지만 (API 비용 관리)
+const CHAT_STORE_LIMIT = 30;
+const CHAT_API_HISTORY_LIMIT = 10;
+function chatStorageKey(contextType, recipeId) {
+  if (contextType === "cart") return "aiChat_cart";
+  if (!recipeId) return null;
+  return `aiChat_recipe_${String(recipeId).replace(/\//g, "_")}`;
+}
+
 // 쿠키 채팅 시트를 열 때마다 이 중 하나를 랜덤으로 보여주는 빈 상태 인사말 (레시피/장바구니 공통)
 const COOKIE_GREETINGS = [
   "안녕하세요!\n저는 요리의 만능열쇠 쿠키(cook-key)예요\n편하게 쿠키라고 불러주세요\n어떤 도움이 필요하세요?",
@@ -968,7 +978,9 @@ export default function RecipeKeeper() {
     setTimeout(() => {
       setShowChatSheet(false);
       setClosingChatSheet(false);
-      // 시트를 닫으면 대화 내용은 저장하지 않고 비워요 (로컬 state만 사용)
+      // 대화 기록은 Firestore에 이미 저장돼 있으니, 화면 state만 비우고 다음에 열 때 다시 불러와요
+      chatStorageKeyRef.current = null;
+      chatDirtyRef.current = false;
       setChatMessages([]);
       setChatInput("");
     }, 260);
@@ -1167,6 +1179,11 @@ export default function RecipeKeeper() {
   const [chatCountLoading, setChatCountLoading] = useState(false);
   const [chatGreeting, setChatGreeting] = useState(COOKIE_GREETINGS[0]);
   const chatScrollRef = useRef(null);
+  const [chatHistoryLoading, setChatHistoryLoading] = useState(false);
+  // 지금 열려 있는 쿠키 창의 저장 키(레시피별/장바구니). null이면 저장하지 않아요.
+  const chatStorageKeyRef = useRef(null);
+  // 새 메시지가 생겼을 때만 저장하도록 표시 (불러오기만 한 경우엔 다시 쓰지 않음)
+  const chatDirtyRef = useRef(false);
   // showChatSheet가 이 아래에서 선언되므로, 위쪽 ref 동기화 블록이 아니라 선언 직후에 동기화해요.
   showChatSheetRef.current = showChatSheet;
 
@@ -1175,6 +1192,17 @@ export default function RecipeKeeper() {
       chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
     }
   }, [chatMessages, chatSending, showChatSheet]);
+
+  // 새 메시지가 생기면 이 레시피(또는 장바구니)의 대화 기록을 저장해요. 에러 안내 말풍선은 저장하지 않아요.
+  useEffect(() => {
+    const key = chatStorageKeyRef.current;
+    if (!key || !chatDirtyRef.current) return;
+    chatDirtyRef.current = false;
+    const toSave = chatMessages
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .slice(-CHAT_STORE_LIMIT);
+    appStorage.set(key, JSON.stringify(toSave), false).catch(() => {});
+  }, [chatMessages]);
 
   useEffect(() => {
     if (!user) return; // 로그인 확인 전이거나 로그아웃 상태면 아직 불러오지 않음
@@ -1661,6 +1689,9 @@ export default function RecipeKeeper() {
 
   function deleteRecipe(id) {
     setRecipes((prev) => prev.filter((r) => r.id !== id));
+    // 레시피를 지우면 그 레시피에서 나눈 쿠키 대화 기록도 같이 지워요
+    const chatKey = chatStorageKey("recipe", id);
+    if (chatKey) appStorage.delete(chatKey, false).catch(() => {});
     setView("home");
   }
 
@@ -1729,7 +1760,9 @@ export default function RecipeKeeper() {
     setViewServings((r && r.servings) || 2);
     setRecipes((prev) => prev.map((rec) => (rec.id === id ? { ...rec, viewCount: (rec.viewCount || 0) + 1 } : rec)));
     setView("detail");
-    // 다른 레시피로 넘어갈 때 이전 채팅 내용이 섞이지 않도록 초기화
+    // 다른 레시피로 넘어갈 때 이전 채팅 내용이 섞이지 않도록 화면만 초기화 (저장된 기록은 레시피별로 그대로 남아요)
+    chatStorageKeyRef.current = null;
+    chatDirtyRef.current = false;
     setShowChatSheet(false);
     setClosingChatSheet(false);
     setChatMessages([]);
@@ -1747,6 +1780,34 @@ export default function RecipeKeeper() {
     setChatGreeting(COOKIE_GREETINGS[Math.floor(Math.random() * COOKIE_GREETINGS.length)]);
     setShowChatSheet(true);
     if (!user) return;
+
+    // 이 레시피(또는 장바구니)에서 예전에 나눈 대화 불러오기
+    const key = chatStorageKey(contextType, contextType === "recipe" && selectedRecipe ? selectedRecipe.id : null);
+    chatStorageKeyRef.current = key;
+    chatDirtyRef.current = false;
+    // 키가 없으면(레시피 정보 없음) 불러올 것도 없으니 로딩 표시를 바로 꺼요
+    setChatHistoryLoading(!!key);
+    if (key) {
+      appStorage
+        .get(key, false)
+        .then((res) => {
+          if (chatStorageKeyRef.current !== key) return; // 그 사이 창을 닫았거나 다른 레시피로 바뀜
+          let saved = [];
+          try {
+            saved = res && res.value ? JSON.parse(res.value) : [];
+          } catch (e) {
+            saved = [];
+          }
+          if (Array.isArray(saved) && saved.length) {
+            // 불러오는 동안 새로 보낸 메시지가 있으면 그 뒤에 이어 붙여요
+            setChatMessages((prev) => [...saved, ...prev]);
+          }
+        })
+        .finally(() => {
+          if (chatStorageKeyRef.current === key) setChatHistoryLoading(false);
+        });
+    }
+
     setChatCountLoading(true);
     try {
       const snap = await getDoc(chatCountDocRef());
@@ -1761,10 +1822,15 @@ export default function RecipeKeeper() {
 
   async function sendChatMessage() {
     const question = chatInput.trim();
-    if (!question || chatSending || chatCountLoading || chatCount >= CHAT_DAILY_LIMIT || !user) return;
+    if (!question || chatSending || chatCountLoading || chatHistoryLoading || chatCount >= CHAT_DAILY_LIMIT || !user) return;
     if (chatContextType === "recipe" && !selectedRecipe) return;
+    // 답변을 기다리는 동안 창을 닫아도 답변이 이 대화 기록에 남도록, 보낸 시점의 저장 키를 기억해둬요
+    const sendKey = chatStorageKeyRef.current;
 
-    const historyForApi = chatMessages.filter((m) => m.role === "user" || m.role === "assistant");
+    const historyForApi = chatMessages
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .slice(-CHAT_API_HISTORY_LIMIT);
+    chatDirtyRef.current = true;
     setChatMessages((prev) => [...prev, { role: "user", content: question }]);
     setChatInput("");
 
@@ -1773,6 +1839,7 @@ export default function RecipeKeeper() {
     if (smalltalkType) {
       const pool = smalltalkType === "thanks" ? COOKIE_THANKS_REPLIES : COOKIE_GREETINGS;
       const reply = pool[Math.floor(Math.random() * pool.length)];
+      chatDirtyRef.current = true;
       setChatMessages((prev) => [...prev, { role: "assistant", content: reply }]);
       return;
     }
@@ -1817,13 +1884,34 @@ export default function RecipeKeeper() {
       const data2 = await res.json();
       if (data2.error) throw new Error(data2.error);
 
-      setChatMessages((prev) => [...prev, { role: "assistant", content: data2.answer }]);
+      if (chatStorageKeyRef.current === sendKey) {
+        chatDirtyRef.current = true;
+        setChatMessages((prev) => [...prev, { role: "assistant", content: data2.answer }]);
+      } else if (sendKey) {
+        // 그 사이 창을 닫았다면 화면엔 안 붙이고, 저장된 기록에만 답변을 이어 붙여요
+        appStorage
+          .get(sendKey, false)
+          .then((res) => {
+            let saved = [];
+            try {
+              saved = res && res.value ? JSON.parse(res.value) : [];
+            } catch (e) {
+              saved = [];
+            }
+            if (!Array.isArray(saved)) saved = [];
+            const next = [...saved, { role: "assistant", content: data2.answer }].slice(-CHAT_STORE_LIMIT);
+            return appStorage.set(sendKey, JSON.stringify(next), false);
+          })
+          .catch(() => {});
+      }
 
       const newCount = currentCount + 1;
       await setDoc(countRef, { date: today, count: newCount });
       setChatCount(newCount);
     } catch (e) {
-      setChatMessages((prev) => [...prev, { role: "error", content: "답변을 가져오지 못했어요. 잠시 후 다시 시도해주세요." }]);
+      if (chatStorageKeyRef.current === sendKey) {
+        setChatMessages((prev) => [...prev, { role: "error", content: "답변을 가져오지 못했어요. 잠시 후 다시 시도해주세요." }]);
+      }
     } finally {
       setChatSending(false);
     }
@@ -3643,7 +3731,12 @@ export default function RecipeKeeper() {
             </span>
 
             <div ref={chatScrollRef} className="flex-1 overflow-y-auto flex flex-col gap-2 min-h-0">
-              {chatMessages.length === 0 && (
+              {chatHistoryLoading && chatMessages.length === 0 && (
+                <p className="text-center mt-6 flex items-center justify-center gap-1.5" style={{ color: C.muted, fontSize: 13 }}>
+                  <Loader2 size={14} className="animate-spin" /> 이전 대화 불러오는 중...
+                </p>
+              )}
+              {!chatHistoryLoading && chatMessages.length === 0 && (
                 <>
                   <p className="text-center mt-6" style={{ color: C.muted, fontSize: 13, whiteSpace: "pre-wrap" }}>
                     {chatGreeting}
@@ -3701,18 +3794,18 @@ export default function RecipeKeeper() {
                       ? "담긴 재료로 뭘 만들 수 있는지 물어보세요"
                       : "재료나 조리법을 물어보세요"
                 }
-                disabled={chatSending || chatCountLoading || chatCount >= CHAT_DAILY_LIMIT}
+                disabled={chatSending || chatCountLoading || chatHistoryLoading || chatCount >= CHAT_DAILY_LIMIT}
                 className="flex-1 p-3 rounded-xl text-sm"
                 style={{ backgroundColor: C.card, color: C.paper, border: `1px solid ${C.line}` }}
               />
               <button
                 onClick={sendChatMessage}
-                disabled={!chatInput.trim() || chatSending || chatCountLoading || chatCount >= CHAT_DAILY_LIMIT}
+                disabled={!chatInput.trim() || chatSending || chatCountLoading || chatHistoryLoading || chatCount >= CHAT_DAILY_LIMIT}
                 className="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
                 style={{
                   backgroundColor: C.ember,
                   color: C.ink,
-                  opacity: !chatInput.trim() || chatSending || chatCountLoading || chatCount >= CHAT_DAILY_LIMIT ? 0.5 : 1,
+                  opacity: !chatInput.trim() || chatSending || chatCountLoading || chatHistoryLoading || chatCount >= CHAT_DAILY_LIMIT ? 0.5 : 1,
                 }}
               >
                 <Send size={18} />
