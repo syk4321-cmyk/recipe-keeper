@@ -72,9 +72,8 @@ export default function LoginScreen() {
       if (isUserCancelledGoogleLogin(err)) {
         // 사용자가 계정 선택을 취소한 경우
       } else {
-        alert(
-          `[DEBUG] Google 로그인 실패\ncode: ${err?.code}\nmessage: ${err?.message}\n${JSON.stringify(err)}`
-        );
+        // 사용자에게는 아래 안내 문구만 보여주고, 상세 에러는 진단용으로 개발자 로그에만 남겨요
+        console.error('Google 로그인 실패', err?.code, err?.message, err);
         setError(mapAuthError(err.code));
       }
     } finally {
