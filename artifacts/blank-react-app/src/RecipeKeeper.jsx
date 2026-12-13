@@ -3795,7 +3795,7 @@ export default function RecipeKeeper() {
                       : "재료나 조리법을 물어보세요"
                 }
                 disabled={chatSending || chatCountLoading || chatHistoryLoading || chatCount >= CHAT_DAILY_LIMIT}
-                className="flex-1 p-3 rounded-xl text-sm"
+                className="flex-1 min-w-0 p-3 rounded-xl text-sm"
                 style={{ backgroundColor: C.card, color: C.paper, border: `1px solid ${C.line}` }}
               />
               <button
