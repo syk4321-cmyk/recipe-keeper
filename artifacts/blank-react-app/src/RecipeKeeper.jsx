@@ -2067,7 +2067,7 @@ export default function RecipeKeeper() {
     <div
       ref={rootRef}
       style={{ backgroundColor: C.ink, minHeight: "100vh", color: C.paper, fontFamily: "'Gowun Dodum', sans-serif" }}
-      className="w-full max-w-md mx-auto relative flex flex-col overflow-x-hidden"
+      className="w-full ck-shell mx-auto relative flex flex-col overflow-x-hidden"
     >
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=IBM+Plex+Mono:wght@500;600&display=swap');
@@ -2232,9 +2232,9 @@ export default function RecipeKeeper() {
             </button>
           </div>
 
-          <div className={cardLayout === "grid" ? "px-5 grid grid-cols-2 gap-3 mt-2" : "px-5 flex flex-col gap-3 mt-2"}>
+          <div className={cardLayout === "grid" ? "px-5 grid grid-cols-2 min-[600px]:grid-cols-3 min-[800px]:grid-cols-4 gap-3 mt-2" : "px-5 flex flex-col gap-3 mt-2 min-[600px]:grid min-[600px]:grid-cols-2"}>
             {visibleRecipes.length === 0 && (
-              <div className="text-center py-16 col-span-2" style={{ color: C.muted }}>
+              <div className="text-center py-16 col-span-full" style={{ color: C.muted }}>
                 <div style={{ fontSize: 36 }}>🗒️</div>
                 <p className="mt-3 text-sm leading-relaxed">
                   아직 저장된 레시피가 없어요.<br />+ 버튼을 눌러 첫 레시피를 담아보세요.
@@ -2324,7 +2324,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- PREVIEW / EDIT ---------- */}
       {view === "preview" && draft && (
-        <div className="page-enter flex flex-col flex-1 pb-32">
+        <div className="page-enter ck-page flex flex-col flex-1 pb-32">
           <div className="flex items-center gap-3 px-4 py-4">
             <button onClick={requestLeaveEdit}>
               <X size={22} color={C.paper} />
@@ -2713,7 +2713,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- DETAIL ---------- */}
       {view === "detail" && selectedRecipe && (
-        <div className="page-enter flex flex-col flex-1 pb-32">
+        <div className="page-enter ck-page flex flex-col flex-1 pb-32">
           <div className="flex items-center justify-between px-4 py-4">
             <button onClick={() => setView("home")}><ChevronLeft size={24} color={C.paper} /></button>
             <div className="flex items-center gap-4">
@@ -2918,7 +2918,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- AI 채팅 + 재료 구매하기 플로팅 버튼 (재료 영역 우측 하단, 광고 배너/하단 네비 위) ---------- */}
       {view === "detail" && selectedRecipe && (
-        <div className="fixed left-0 right-0 max-w-md mx-auto pointer-events-none z-10" style={{ bottom: 132 }}>
+        <div className="fixed left-0 right-0 ck-shell mx-auto pointer-events-none z-10" style={{ bottom: 132 }}>
           <div className="flex items-center justify-end gap-2 px-5">
             {selectedRecipe.ingredients && selectedRecipe.ingredients.length > 0 && (
               <MarketBadgeStackButton onClick={openIngredientPurchasePicker} />
@@ -2930,28 +2930,29 @@ export default function RecipeKeeper() {
 
       {/* ---------- COOKING MODE ---------- */}
       {view === "cooking" && selectedRecipe && (
-        <div className="page-enter flex flex-col flex-1" style={{ minHeight: "100%" }}>
+        <div className="page-enter ck-cook flex flex-col flex-1" style={{ minHeight: "100%" }}>
           <div className="flex items-center justify-between px-4 py-4">
             <button onClick={exitCooking}><X size={24} color={C.paper} /></button>
-            <span style={{ color: C.muted, fontSize: 15, fontWeight: 700 }}>
+            <span className="ck-cook-count" style={{ color: C.muted, fontSize: 15, fontWeight: 700 }}>
               {cookingIndex + 1} / {selectedRecipe.steps.length}
             </span>
           </div>
 
           <div className="flex-1 flex flex-col justify-center px-6">
             <div
-              className="w-9 h-9 rounded-full flex items-center justify-center font-bold mb-4"
+              className="ck-cook-num w-9 h-9 rounded-full flex items-center justify-center font-bold mb-4"
               style={{ backgroundColor: C.ember, color: C.ink, fontFamily: "'Gowun Dodum', sans-serif" }}
             >
               {cookingIndex + 1}
             </div>
-            <p style={{ color: C.paper, fontSize: 24, lineHeight: 1.5, fontWeight: 500 }}>
+            <p className="ck-cook-step" style={{ color: C.paper, fontSize: 24, lineHeight: 1.5, fontWeight: 500 }}>
               {selectedRecipe.steps[cookingIndex]}
             </p>
 
             {timerSeconds != null && (
               <div className="mt-8 flex flex-col items-center gap-3 p-5 rounded-2xl" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
                 <span
+                  className="ck-cook-timer"
                   style={{ color: timerSeconds === 0 ? C.scallion : C.turmeric, fontSize: 40, fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600 }}
                 >
                   {timerSeconds === 0 ? "완료!" : formatTime(timerSeconds)}
@@ -2991,7 +2992,7 @@ export default function RecipeKeeper() {
             <button
               onClick={() => setCookingIndex((i) => Math.max(0, i - 1))}
               disabled={cookingIndex === 0}
-              className="flex-1 py-4 rounded-xl font-bold flex items-center justify-center gap-1"
+              className="ck-cook-btn flex-1 py-4 rounded-xl font-bold flex items-center justify-center gap-1"
               style={{ backgroundColor: C.raised, color: C.paper, opacity: cookingIndex === 0 ? 0.4 : 1 }}
             >
               <ChevronLeft size={18} /> 이전
@@ -2999,7 +3000,7 @@ export default function RecipeKeeper() {
             {cookingIndex < selectedRecipe.steps.length - 1 ? (
               <button
                 onClick={() => setCookingIndex((i) => Math.min(selectedRecipe.steps.length - 1, i + 1))}
-                className="flex-1 py-4 rounded-xl font-bold flex items-center justify-center gap-1"
+                className="ck-cook-btn flex-1 py-4 rounded-xl font-bold flex items-center justify-center gap-1"
                 style={{ backgroundColor: C.ember, color: C.ink }}
               >
                 다음 <ChevronRight size={18} />
@@ -3007,7 +3008,7 @@ export default function RecipeKeeper() {
             ) : (
               <button
                 onClick={exitCooking}
-                className="flex-1 py-4 rounded-xl font-bold flex items-center justify-center gap-1"
+                className="ck-cook-btn flex-1 py-4 rounded-xl font-bold flex items-center justify-center gap-1"
                 style={{ backgroundColor: C.scallion, color: C.ink }}
               >
                 <Check size={18} /> 완성!
@@ -3018,7 +3019,7 @@ export default function RecipeKeeper() {
       )}
 
       {view === "shopping" && (
-        <div className="page-enter flex flex-col flex-1 pb-32">
+        <div className="page-enter ck-page flex flex-col flex-1 pb-32">
           <div className="flex items-center gap-3 px-4 py-4">
             <button onClick={() => setView("home")}><ChevronLeft size={24} color={C.paper} /></button>
             <span className="font-bold" style={{ color: C.paper }}>장바구니</span>
@@ -3095,7 +3096,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- AI 채팅 + 재료 구매하기 플로팅 버튼 (장바구니 화면, 레시피 상세와 동일한 스타일) ---------- */}
       {view === "shopping" && (
-        <div className="fixed left-0 right-0 max-w-md mx-auto pointer-events-none z-10" style={{ bottom: 132 }}>
+        <div className="fixed left-0 right-0 ck-shell mx-auto pointer-events-none z-10" style={{ bottom: 132 }}>
           <div className="flex items-center justify-end gap-2 px-5">
             {shoppingList.length > 0 && <MarketBadgeStackButton onClick={openShoppingPurchasePicker} />}
             <CookieAiButton onClick={() => openChatSheet("cart")} ariaLabel="쿠키에게 장바구니 재료로 물어보기" />
@@ -3105,7 +3106,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- 장바구니 수정 페이지 ---------- */}
       {view === "cartEdit" && (
-        <div className="page-enter flex flex-col flex-1 pb-32">
+        <div className="page-enter ck-page flex flex-col flex-1 pb-32">
           <div className="flex items-center gap-3 px-4 py-4">
             <button onClick={() => setView("shopping")}><ChevronLeft size={24} color={C.paper} /></button>
             <span className="font-bold" style={{ color: C.paper }}>장바구니 수정</span>
@@ -3195,7 +3196,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- FEATURE SUGGESTIONS (공유 데이터) ---------- */}
       {view === "features" && (
-        <div className="page-enter flex flex-col flex-1 pb-10">
+        <div className="page-enter ck-page flex flex-col flex-1 pb-10">
           <div className="flex items-center gap-3 px-4 py-4">
             <button onClick={() => setView("home")}><ChevronLeft size={24} color={C.paper} /></button>
             <span className="font-bold" style={{ color: C.paper }}>기능 제안</span>
@@ -3274,7 +3275,7 @@ export default function RecipeKeeper() {
       )}
 
       {view === "account" && (
-        <div className="page-enter flex flex-col flex-1 pb-32">
+        <div className="page-enter ck-page flex flex-col flex-1 pb-32">
           <div className="flex items-center gap-3 px-4 py-4">
             <button onClick={() => setView("home")}><ChevronLeft size={24} color={C.paper} /></button>
             <span className="font-bold" style={{ color: C.paper }}>계정 정보</span>
@@ -3347,7 +3348,7 @@ export default function RecipeKeeper() {
       )}
 
       {view === "search" && (
-        <div className="page-enter flex flex-col flex-1 pb-32">
+        <div className="page-enter ck-page flex flex-col flex-1 pb-32">
           <div className="flex items-center gap-3 px-4 py-4">
             <button onClick={() => setView("home")}><ChevronLeft size={24} color={C.paper} /></button>
             <span className="font-bold" style={{ color: C.paper }}>검색</span>
@@ -3482,7 +3483,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- BOTTOM NAV (+ 광고 배너 자리) ---------- */}
       {(view === "home" || view === "shopping" || view === "detail" || view === "account" || view === "search") && (
-        <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto">
+        <div className="fixed bottom-0 left-0 right-0 ck-shell mx-auto">
           {/* 광고 배너 자리 - 추후 네이티브 전환 시 AdMob/카카오 애드핏 SDK로 교체 예정 */}
           <div
             className="w-full flex items-center justify-center"
@@ -3547,7 +3548,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- ADD SHEET ---------- */}
       {(showAddSheet || closingAddSheet) && (
-        <div className={`${closingAddSheet ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center max-w-md mx-auto z-20`} style={{ backgroundColor: "#00000099" }}>
+        <div className={`${closingAddSheet ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-20`} style={{ backgroundColor: "#00000099" }}>
           <div className={`${closingAddSheet ? "sheet-content-out" : "sheet-content"} w-full rounded-t-3xl p-5`} style={{ backgroundColor: C.ink, border: `1px solid ${C.line}` }}>
             <div className="flex items-center justify-between mb-4">
               <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 22 }}>레시피 담기</h3>
@@ -3706,7 +3707,7 @@ export default function RecipeKeeper() {
       {/* ---------- AI 채팅 시트 ---------- */}
       {(showChatSheet || closingChatSheet) && (
         <div
-          className={`${closingChatSheet ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center max-w-md mx-auto z-20`}
+          className={`${closingChatSheet ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-20`}
           style={{ backgroundColor: "#00000099" }}
           onClick={closeChatSheet}
         >
@@ -3818,7 +3819,7 @@ export default function RecipeKeeper() {
       {/* ---------- "구매할 재료 고르기" 선택 시트 (장바구니/레시피 상세 공용) ---------- */}
       {showPurchasePickerSheet && (
         <div
-          className="fixed inset-0 flex items-end justify-center max-w-md mx-auto z-20"
+          className="fixed inset-0 flex items-end justify-center ck-backdrop z-20"
           style={{ backgroundColor: "#00000099" }}
           onClick={() => setShowPurchasePickerSheet(false)}
         >
@@ -3887,7 +3888,7 @@ export default function RecipeKeeper() {
       {/* ---------- 선택한 재료 구매 시트 (쿠팡/컬리 검색 연결) ---------- */}
       {showPurchaseSheet && (
         <div
-          className="fixed inset-0 flex items-end justify-center max-w-md mx-auto z-20"
+          className="fixed inset-0 flex items-end justify-center ck-backdrop z-20"
           style={{ backgroundColor: "#00000099" }}
           onClick={() => setShowPurchaseSheet(false)}
         >
@@ -3932,7 +3933,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- DELETE CONFIRM ---------- */}
       {confirmDeleteId && (
-        <div className="fixed inset-0 flex items-center justify-center max-w-md mx-auto z-40 px-6" style={{ backgroundColor: "#000000cc" }}>
+        <div className="fixed inset-0 flex items-center justify-center ck-backdrop z-40 px-6" style={{ backgroundColor: "#000000cc" }}>
           <div className="w-full rounded-2xl p-5" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
             <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>레시피를 삭제할까요?</h3>
             <p style={{ color: C.muted, fontSize: 15, marginTop: 6 }}>삭제하면 다시 되돌릴 수 없어요.</p>
@@ -3958,7 +3959,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- MOVE TO FOLDER SHEET ---------- */}
       {showMoveFolder && selectedRecipe && (
-        <div className="fixed inset-0 flex items-end justify-center max-w-md mx-auto z-20" style={{ backgroundColor: "#00000099" }}>
+        <div className="fixed inset-0 flex items-end justify-center ck-backdrop z-20" style={{ backgroundColor: "#00000099" }}>
           <div className="w-full rounded-t-3xl p-5" style={{ backgroundColor: C.ink, border: `1px solid ${C.line}` }}>
             <div className="flex items-center justify-between mb-4">
               <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 22 }}>폴더 옮기기</h3>
@@ -3987,7 +3988,7 @@ export default function RecipeKeeper() {
       {/* ---------- 새로운 기능 안내(공유로 바로 담기) ---------- */}
       {(showShareFeatureInfo || closingShareFeatureInfo) && (
         <div
-          className={`${closingShareFeatureInfo ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center max-w-md mx-auto z-30`}
+          className={`${closingShareFeatureInfo ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-30`}
           style={{ backgroundColor: "#00000099" }}
           onClick={closeShareFeatureInfo}
         >
@@ -4036,7 +4037,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- FOLDER MANAGE SHEET ---------- */}
       {(showFolderManage || closingFolderManage) && (
-        <div className={`${closingFolderManage ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center max-w-md mx-auto z-20`} style={{ backgroundColor: "#00000099" }}>
+        <div className={`${closingFolderManage ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-20`} style={{ backgroundColor: "#00000099" }}>
           <div className={`${closingFolderManage ? "sheet-content-out" : "sheet-content"} w-full rounded-t-3xl p-5`} style={{ backgroundColor: C.ink, border: `1px solid ${C.line}` }}>
             <div className="flex items-center justify-between mb-4">
               <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 22 }}>폴더 관리</h3>
@@ -4106,7 +4107,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- CATEGORY MANAGE SHEET ---------- */}
       {(showCategoryManage || closingCategoryManage) && (
-        <div className={`${closingCategoryManage ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center max-w-md mx-auto z-20`} style={{ backgroundColor: "#00000099" }}>
+        <div className={`${closingCategoryManage ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-20`} style={{ backgroundColor: "#00000099" }}>
           <div className={`${closingCategoryManage ? "sheet-content-out" : "sheet-content"} w-full rounded-t-3xl p-5`} style={{ backgroundColor: C.ink, border: `1px solid ${C.line}` }}>
             <div className="flex items-center justify-between mb-4">
               <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 22 }}>카테고리 관리</h3>
@@ -4156,7 +4157,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- CATEGORY DELETE CONFIRM ---------- */}
       {confirmDeleteCategory && (
-        <div className="fixed inset-0 flex items-center justify-center max-w-md mx-auto z-40 px-6" style={{ backgroundColor: "#000000cc" }}>
+        <div className="fixed inset-0 flex items-center justify-center ck-backdrop z-40 px-6" style={{ backgroundColor: "#000000cc" }}>
           <div className="w-full rounded-2xl p-5" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
             <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>
               "{confirmDeleteCategory}" 카테고리를 삭제할까요?
@@ -4186,7 +4187,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- FOLDER DELETE CONFIRM ---------- */}
       {confirmDeleteFolder && (
-        <div className="fixed inset-0 flex items-center justify-center max-w-md mx-auto z-40 px-6" style={{ backgroundColor: "#000000cc" }}>
+        <div className="fixed inset-0 flex items-center justify-center ck-backdrop z-40 px-6" style={{ backgroundColor: "#000000cc" }}>
           <div className="w-full rounded-2xl p-5" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
             <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>
               "{confirmDeleteFolder}" 폴더를 삭제할까요?
@@ -4217,7 +4218,7 @@ export default function RecipeKeeper() {
       {/* ---------- 게스트 계정 로그아웃 확인 시트 ---------- */}
       {showGuestLogoutConfirm && (
         <div
-          className={`${closingGuestLogoutConfirm ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center max-w-md mx-auto z-40`}
+          className={`${closingGuestLogoutConfirm ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-40`}
           style={{ backgroundColor: "#00000099" }}
         >
           <div
@@ -4278,7 +4279,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- 레시피 작성/수정 나가기 확인 ---------- */}
       {showLeaveEditConfirm && (
-        <div className="fixed inset-0 flex items-center justify-center max-w-md mx-auto z-40 px-6" style={{ backgroundColor: "#000000cc" }}>
+        <div className="fixed inset-0 flex items-center justify-center ck-backdrop z-40 px-6" style={{ backgroundColor: "#000000cc" }}>
           <div className="w-full rounded-2xl p-5" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
             <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>
               수정이 완료되지 않았어요
@@ -4308,7 +4309,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- LOADING OVERLAY ---------- */}
       {loading && (
-        <div className="fixed inset-0 flex flex-col items-center justify-center max-w-md mx-auto z-30" style={{ backgroundColor: "#000000cc" }}>
+        <div className="fixed inset-0 flex flex-col items-center justify-center ck-backdrop z-30" style={{ backgroundColor: "#000000cc" }}>
           <Loader2 size={32} className="animate-spin" color={C.turmeric} />
           <p className="mt-3 text-sm" style={{ color: C.ink }}>{loadingMsg}</p>
         </div>
@@ -4356,7 +4357,7 @@ export default function RecipeKeeper() {
         const isLast = onboardIndex === ONBOARD_SLIDES.length - 1;
         return (
           <div
-            className={`${closingOnboarding ? "onboard-screen-out" : "onboard-screen-in"} fixed inset-0 max-w-md mx-auto z-50 flex flex-col`}
+            className={`${closingOnboarding ? "onboard-screen-out" : "onboard-screen-in"} fixed inset-0 ck-shell mx-auto z-50 flex flex-col`}
             style={{ backgroundColor: C.card }}
           >
             <div key={onboardIndex} className="onboard-step-in flex-1 flex flex-col items-center justify-center px-9 pb-24 text-center">
@@ -4427,7 +4428,7 @@ export default function RecipeKeeper() {
       {(showCoachmark || closingCoachmark) && coachRect && (
         <>
           <div
-            className={`${closingCoachmark ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 max-w-md mx-auto z-40`}
+            className={`${closingCoachmark ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 ck-shell mx-auto z-40`}
             style={{ backgroundColor: "#00000088" }}
             onClick={advanceCoach}
           />
