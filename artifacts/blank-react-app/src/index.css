@@ -171,3 +171,33 @@
     animation: none;
   }
 }
+/* 폴드·태블릿 대응: 폰 폭(28rem)까지는 기존처럼 가운데 정렬,
+   600px 이상 넓은 화면(갤럭시 폴드 펼침 등)에서는 화면 전체를 씀 */
+.ck-shell { max-width: 28rem; }
+@media (min-width: 600px) {
+  .ck-shell { max-width: none; }
+}
+/* 시트·팝업: 어두운 배경은 화면 전체, 내용 카드는 너무 넓어지지 않게 */
+.ck-backdrop > .w-full { max-width: 32rem; }
+/* 넓은 화면에서 상세·검색·계정·장바구니 등은 글줄이 너무 길어지지 않게 가운데 640px로 */
+@media (min-width: 600px) {
+  .ck-page { width: 100%; max-width: 40rem; margin-left: auto; margin-right: auto; }
+}
+/* 요리 모드: 폰을 세워두고 떨어져서 보는 화면이라, 펼친 폴드·태블릿처럼
+   폭과 높이가 모두 넉넉할 때만 글자를 크게 (가로로 눕힌 폰은 기존 크기 유지) */
+@media (min-width: 600px) {
+  .ck-cook { width: 100%; max-width: 40rem; margin-left: auto; margin-right: auto; }
+}
+@media (min-width: 600px) and (min-height: 700px) {
+  .ck-cook { max-width: 48rem; }
+  .ck-cook .ck-cook-count { font-size: 22px !important; }
+  .ck-cook .ck-cook-num { width: 3.75rem; height: 3.75rem; font-size: 1.75rem; }
+  .ck-cook .ck-cook-step { font-size: 42px !important; line-height: 1.5 !important; }
+  .ck-cook .ck-cook-timer { font-size: 80px !important; }
+  .ck-cook .ck-cook-btn { padding-top: 1.6rem; padding-bottom: 1.6rem; font-size: 1.5rem; }
+  .ck-cook .ck-cook-timer + div button { width: 4.5rem; height: 4.5rem; }
+  .ck-cook .ck-cook-timer + div button svg { width: 30px; height: 30px; }
+  .ck-cook > div:first-child button svg { width: 32px; height: 32px; }
+}
+/* 요리 모드 문장이 단어 중간에서 끊기지 않게 (예: "국/물째" → "국물째") */
+.ck-cook-step { word-break: keep-all; overflow-wrap: anywhere; }
