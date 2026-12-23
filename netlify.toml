@@ -48,6 +48,12 @@
   force = true
 
 [[redirects]]
+  from = "/api/account/delete"
+  to = "/.netlify/functions/delete-account"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

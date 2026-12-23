@@ -13,7 +13,7 @@ import {
   linkWithPopup,
   GoogleAuthProvider,
 } from "firebase/auth";
-import { doc, getDoc, setDoc, deleteDoc, collection, getDocs } from "firebase/firestore";
+import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, terminate, clearIndexedDbPersistence } from "firebase/firestore";
 import { Capacitor } from "@capacitor/core";
 import { Browser } from "@capacitor/browser";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
@@ -661,6 +661,7 @@ export default function RecipeKeeper() {
   const showPurchaseSheetRef = useRef(false);
   const showPurchasePickerSheetRef = useRef(false);
   const showGuestLogoutConfirmRef = useRef(false);
+  const showDeleteAccountRef = useRef(false);
   // 로그인 직후 레시피를 서버에서 불러오다 실패했을 때, 그 직후에 자동으로
   // 실행되는 "저장" 이펙트가 빈 목록을 그대로 서버에 덮어쓰지 않도록 막는 플래그
   const skipNextRecipesSaveRef = useRef(false);
@@ -780,6 +781,11 @@ export default function RecipeKeeper() {
         closeGuestLogoutConfirm();
         return;
       }
+      if (showDeleteAccountRef.current) {
+        pushBackGuard();
+        closeDeleteAccount();
+        return;
+      }
       if (viewRef.current === "preview" && !pendingLeaveConfirmedRef.current) {
         // 레시피 작성/수정 화면에서는 뒤로가기를 바로 허용하지 않고 확인부터 받아요.
         pushBackGuard();
@@ -844,6 +850,14 @@ export default function RecipeKeeper() {
   const [closingFolderManage, setClosingFolderManage] = useState(false);
   const [closingCategoryManage, setClosingCategoryManage] = useState(false);
   const [closingGuestLogoutConfirm, setClosingGuestLogoutConfirm] = useState(false);
+  // 회원 탈퇴(게스트는 "데이터 삭제") 확인 시트
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [closingDeleteAccount, setClosingDeleteAccount] = useState(false);
+  const [deleteAccountStatus, setDeleteAccountStatus] = useState("idle"); // idle | deleting | done
+  const [deleteAccountError, setDeleteAccountError] = useState("");
+  showDeleteAccountRef.current = showDeleteAccount;
+  const deleteAccountStatusRef = useRef("idle");
+  deleteAccountStatusRef.current = deleteAccountStatus;
   const [showShareFeatureInfo, setShowShareFeatureInfo] = useState(false);
   const [closingShareFeatureInfo, setClosingShareFeatureInfo] = useState(false);
   const closeShareFeatureInfo = useCallback(() => {
@@ -914,6 +928,16 @@ export default function RecipeKeeper() {
       setGuestLinkError("");
     }, 260);
   }, []);
+  const closeDeleteAccount = useCallback(() => {
+    // 삭제가 진행 중이거나 끝난 뒤에는 시트를 닫지 않음 (완료 후 자동으로 로그인 화면으로 이동)
+    if (deleteAccountStatusRef.current !== "idle") return;
+    setClosingDeleteAccount(true);
+    setTimeout(() => {
+      setShowDeleteAccount(false);
+      setClosingDeleteAccount(false);
+      setDeleteAccountError("");
+    }, 260);
+  }, []);
   function handleLogoutClick() {
     if (user?.isAnonymous) {
       setGuestLinkError("");
@@ -933,6 +957,49 @@ export default function RecipeKeeper() {
   function handleContinueGuestLogout() {
     resetGuestLogoutConfirmState();
     signOut(auth);
+  }
+  function openDeleteAccount() {
+    setDeleteAccountError("");
+    setDeleteAccountStatus("idle");
+    setShowDeleteAccount(true);
+  }
+  // 회원 탈퇴 / 게스트 데이터 삭제: 서버 함수(delete-account)가 Firestore users/{uid} 전체와
+  // Firebase 인증 계정을 지운다. 끝나면 기기의 Firestore 캐시까지 비우고 처음 화면으로 새로 연다.
+  async function handleDeleteAccount() {
+    if (deleteAccountStatusRef.current !== "idle") return;
+    setDeleteAccountError("");
+    setDeleteAccountStatus("deleting");
+    const prevUid = appStorageUid;
+    try {
+      const current = auth.currentUser;
+      if (!current) {
+        throw new Error("로그인 정보를 찾을 수 없어요. 다시 로그인한 뒤 시도해 주세요.");
+      }
+      const idToken = await current.getIdToken(true);
+      // 삭제 도중·직후에 자동 저장 이펙트가 데이터를 다시 만들지 않도록 저장 경로를 막아둠
+      setAppStorageUid(null);
+      const res = await fetch("/api/account/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "삭제 처리에 실패했어요. 잠시 후 다시 시도해 주세요.");
+      }
+      setDeleteAccountStatus("done");
+      setTimeout(async () => {
+        try { await signOut(auth); } catch (e) {}
+        try {
+          await terminate(db);
+          await clearIndexedDbPersistence(db);
+        } catch (e) {}
+        window.location.replace("/");
+      }, 1500);
+    } catch (err) {
+      setAppStorageUid(prevUid);
+      setDeleteAccountStatus("idle");
+      setDeleteAccountError(err?.message || "삭제 처리에 실패했어요. 잠시 후 다시 시도해 주세요.");
+    }
   }
   function isUserCancelledGoogleLink(err) {
     if (err?.code === "auth/popup-closed-by-user" || err?.code === "auth/cancelled-popup-request") {
@@ -3308,6 +3375,14 @@ export default function RecipeKeeper() {
               로그아웃
             </button>
 
+            <button
+              onClick={openDeleteAccount}
+              className="self-center py-1"
+              style={{ background: "none", border: "none", color: C.muted, fontSize: 12, textDecoration: "underline" }}
+            >
+              {user?.isAnonymous ? "데이터 삭제" : "회원 탈퇴"}
+            </button>
+
             <div>
               <p className="text-xs font-bold px-1 mb-2" style={{ color: C.muted }}>고객센터</p>
               <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
@@ -4273,6 +4348,78 @@ export default function RecipeKeeper() {
                 </div>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- 회원 탈퇴 / 게스트 데이터 삭제 확인 시트 ---------- */}
+      {showDeleteAccount && (
+        <div
+          className={`${closingDeleteAccount ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-40`}
+          style={{ backgroundColor: "#00000099" }}
+          onClick={closeDeleteAccount}
+        >
+          <div
+            className={`${closingDeleteAccount ? "sheet-content-out" : "sheet-content"} w-full rounded-t-3xl p-5`}
+            style={{ backgroundColor: C.ink, border: `1px solid ${C.line}` }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {deleteAccountStatus === "done" ? (
+              <div className="flex flex-col items-center gap-2 py-6">
+                <Check size={28} color={C.ember} />
+                <p style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 18, color: C.paper }}>
+                  {user?.isAnonymous ? "데이터가 삭제됐어요" : "탈퇴가 완료됐어요"}
+                </p>
+                <p style={{ fontSize: 13, color: C.muted }}>그동안 쿡마크를 써 주셔서 고마워요.</p>
+              </div>
+            ) : (
+              <>
+                <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>
+                  {user?.isAnonymous ? "게스트 데이터를 삭제할까요?" : "쿡마크에서 탈퇴할까요?"}
+                </h3>
+                <p style={{ color: C.muted, fontSize: 15, marginTop: 6, lineHeight: 1.6 }}>
+                  저장한 레시피와 사진, 폴더, 장보기 목록, 검색 기록, 쿠키 대화가 모두 삭제되고
+                  {user?.isAnonymous ? " 게스트 계정도 사라져요." : " 계정 정보도 함께 삭제돼요."}
+                  {" "}삭제한 데이터는 복구할 수 없어요.
+                </p>
+                <p style={{ color: C.muted, fontSize: 12, marginTop: 8, lineHeight: 1.5 }}>
+                  기능 제안 게시판에 남긴 글은 작성자 정보 없이 남아 있어요.
+                </p>
+
+                {deleteAccountError && (
+                  <div style={{ fontSize: 13, color: "#C0392B", marginTop: 12, lineHeight: 1.5 }}>
+                    {deleteAccountError}
+                  </div>
+                )}
+
+                <div className="flex gap-2 mt-5">
+                  <button
+                    onClick={closeDeleteAccount}
+                    disabled={deleteAccountStatus === "deleting"}
+                    className="flex-1 py-3 rounded-xl font-bold"
+                    style={{ backgroundColor: C.raised, color: C.muted }}
+                  >
+                    취소
+                  </button>
+                  <button
+                    onClick={handleDeleteAccount}
+                    disabled={deleteAccountStatus === "deleting"}
+                    className="flex-1 py-3 rounded-xl font-bold flex items-center justify-center gap-2"
+                    style={{
+                      backgroundColor: "#C0392B",
+                      color: "#FFFFFF",
+                      opacity: deleteAccountStatus === "deleting" ? 0.7 : 1,
+                      cursor: deleteAccountStatus === "deleting" ? "default" : "pointer",
+                    }}
+                  >
+                    {deleteAccountStatus === "deleting" && <Loader2 size={16} className="animate-spin" />}
+                    {deleteAccountStatus === "deleting"
+                      ? "삭제 중..."
+                      : user?.isAnonymous ? "삭제하기" : "탈퇴하기"}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
