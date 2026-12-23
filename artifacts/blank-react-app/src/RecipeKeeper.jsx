@@ -16,6 +16,8 @@ import {
 import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, terminate, clearIndexedDbPersistence } from "firebase/firestore";
 import { Capacitor } from "@capacitor/core";
 import { Browser } from "@capacitor/browser";
+import { AppLauncher } from "@capacitor/app-launcher";
+import { LocalNotifications } from "@capacitor/local-notifications";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import { auth, db } from "./firebase";
 import LoginScreen from "./LoginScreen";
@@ -518,6 +520,95 @@ async function openInNewTab(url) {
     }
   }
   window.open(url, "_blank", "noopener,noreferrer");
+}
+
+// ---- 장보기 목록 알림 ----
+// 구매 시트에서 고른 재료를 알림창에 메모장처럼 띄워두고 쇼핑몰(앱)로 한 번만 넘어가게 한다.
+// 알림 플러그인은 v1.2(versionCode 8) 이후 앱에만 들어 있으므로, 이전 버전 앱(원격 로딩으로
+// 같은 웹 코드를 받음)이나 일반 웹에서는 버튼 자체를 숨긴다.
+const SHOPPING_NOTIF_ID = 4201;
+const SHOPPING_NOTIF_ACTION_TYPE = "COOKMARK_SHOPPING";
+const SHOPPING_NOTIF_STORAGE_KEY = "ck_shoppingNotifItems";
+
+function canUseShoppingNotif() {
+  return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("LocalNotifications");
+}
+
+function shoppingNotifLine(item) {
+  return item.amount ? `${item.name} ${item.amount}` : item.name;
+}
+
+let shoppingNotifSetupDone = false;
+async function ensureShoppingNotifSetup() {
+  if (shoppingNotifSetupDone) return;
+  await LocalNotifications.createChannel({
+    id: "shopping",
+    name: "장보기 목록",
+    description: "쇼핑몰에서 장볼 때 볼 수 있게 띄워두는 재료 목록",
+    importance: 2, // 소리·진동 없이 알림창에만 표시
+    vibration: false,
+  });
+  await LocalNotifications.registerActionTypes({
+    types: [{ id: SHOPPING_NOTIF_ACTION_TYPE, actions: [{ id: "edit", title: "장바구니 수정" }] }],
+  });
+  shoppingNotifSetupDone = true;
+}
+
+async function showShoppingNotification(items) {
+  const lines = items.map(shoppingNotifLine);
+  await LocalNotifications.schedule({
+    notifications: [
+      {
+        id: SHOPPING_NOTIF_ID,
+        channelId: "shopping",
+        title: `🛒 쿡마크 장보기 (${items.length})`,
+        body: lines.slice(0, 3).join(", ") + (lines.length > 3 ? ` 외 ${lines.length - 3}개` : ""),
+        largeBody: lines.join("\n"),
+        inboxList: lines,
+        autoCancel: false, // 알림을 눌러 장바구니로 가도 목록은 그대로 남김 (옆으로 밀어서 닫기)
+        actionTypeId: SHOPPING_NOTIF_ACTION_TYPE,
+        extra: { target: "shopping" },
+      },
+    ],
+  });
+}
+
+async function isShoppingNotifShowing() {
+  try {
+    const { notifications } = await LocalNotifications.getDeliveredNotifications();
+    return (notifications || []).some((n) => n.id === SHOPPING_NOTIF_ID);
+  } catch (e) {
+    return false;
+  }
+}
+
+function loadShoppingNotifItems() {
+  try {
+    const raw = window.localStorage.getItem(SHOPPING_NOTIF_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return Array.isArray(parsed) ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveShoppingNotifItems(items) {
+  try {
+    if (items && items.length) window.localStorage.setItem(SHOPPING_NOTIF_STORAGE_KEY, JSON.stringify(items));
+    else window.localStorage.removeItem(SHOPPING_NOTIF_STORAGE_KEY);
+  } catch (e) {}
+}
+
+// 쇼핑몰은 가능하면 설치된 앱으로 연다 (안드로이드가 쿠팡/컬리 앱 링크로 연결).
+// 앱이 없거나 실패하면 기존처럼 크롬 탭으로 연다.
+async function openInShoppingApp(url) {
+  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("AppLauncher")) {
+    try {
+      const { completed } = await AppLauncher.openUrl({ url });
+      if (completed) return;
+    } catch (e) {}
+  }
+  await openInNewTab(url);
 }
 
 // 쿠팡/컬리 버튼의 색상·라벨을 한곳에 모아둬요. 지금은 로고 없이 임시 텍스트 배지이고,
@@ -1228,6 +1319,11 @@ export default function RecipeKeeper() {
   const [purchasePickerItems, setPurchasePickerItems] = useState([]); // [{id, name, amount}]
   const [purchasePickerSelected, setPurchasePickerSelected] = useState([]);
   const [showPurchasePickerSheet, setShowPurchasePickerSheet] = useState(false);
+  // 구매 시트가 장바구니에서 열렸는지(cart) 레시피 상세에서 열렸는지(recipe) — 알림 목록은 장바구니에서만
+  const [purchaseSource, setPurchaseSource] = useState("cart");
+  // 지금 알림창에 띄워둔 장보기 목록 [{id, name, amount}] (장바구니를 고치면 알림도 같이 갱신)
+  const [shoppingNotifItems, setShoppingNotifItems] = useState(() => loadShoppingNotifItems());
+  const [shoppingNotifError, setShoppingNotifError] = useState("");
   // showPurchasePickerSheet가 위쪽 ref 동기화 블록보다 아래에서 선언되므로, 선언 직후에 동기화해요.
   showPurchasePickerSheetRef.current = showPurchasePickerSheet;
   const [viewServings, setViewServings] = useState(2);
@@ -1433,6 +1529,46 @@ export default function RecipeKeeper() {
     setVotedIds((prev) => (already ? prev.filter((v) => v !== id) : [...prev, id]));
   }
   useEffect(() => { if (ready) appStorage.set("shoppingList", JSON.stringify(shoppingList), false).catch(() => {}); }, [shoppingList, ready]);
+
+  // 장보기 알림을 누르거나 [장바구니 수정]을 누르면 쿡마크 장바구니 화면으로 바로 이동
+  useEffect(() => {
+    if (!canUseShoppingNotif()) return;
+    let handle;
+    LocalNotifications.addListener("localNotificationActionPerformed", (event) => {
+      if (event?.notification?.id !== SHOPPING_NOTIF_ID) return;
+      setShowPurchaseSheet(false);
+      setShowPurchasePickerSheet(false);
+      setView("shopping");
+    }).then((h) => { handle = h; }).catch(() => {});
+    return () => { if (handle) handle.remove(); };
+  }, []);
+
+  // 장바구니를 고치면 알림 목록도 같이 갱신: 지웠거나 체크한 재료는 빼고, 이름·양 변경은 반영.
+  // 사용자가 알림을 이미 밀어서 닫았다면 다시 띄우지 않고 추적만 멈춘다.
+  useEffect(() => {
+    if (!ready || !shoppingNotifItems || !shoppingNotifItems.length || !canUseShoppingNotif()) return;
+    const byId = new Map(shoppingList.map((i) => [i.id, i]));
+    const next = shoppingNotifItems
+      .map((item) => byId.get(item.id))
+      .filter((i) => i && !i.checked)
+      .map((i) => ({ id: i.id, name: i.name, amount: i.amount }));
+    const same =
+      next.length === shoppingNotifItems.length &&
+      next.every((n, k) => n.name === shoppingNotifItems[k].name && n.amount === shoppingNotifItems[k].amount);
+    if (same) return;
+    (async () => {
+      const showing = await isShoppingNotifShowing();
+      if (!showing || next.length === 0) {
+        if (showing) await LocalNotifications.cancel({ notifications: [{ id: SHOPPING_NOTIF_ID }] }).catch(() => {});
+        setShoppingNotifItems(null);
+        saveShoppingNotifItems(null);
+        return;
+      }
+      await showShoppingNotification(next).catch(() => {});
+      setShoppingNotifItems(next);
+      saveShoppingNotifItems(next);
+    })();
+  }, [shoppingList, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!cartAddedFlash) return;
     const t = setTimeout(() => setCartAddedFlash(false), 1600);
@@ -2058,6 +2194,7 @@ export default function RecipeKeeper() {
 
   function openIngredientPurchasePicker() {
     if (!selectedRecipe) return;
+    setPurchaseSource("recipe");
     openPurchasePicker(
       selectedRecipe.ingredients.map((ing) => ({
         id: ing.id,
@@ -2068,6 +2205,7 @@ export default function RecipeKeeper() {
   }
 
   function openShoppingPurchasePicker() {
+    setPurchaseSource("cart");
     openPurchasePicker(shoppingList.map((item) => ({ id: item.id, name: item.name, amount: item.amount })));
   }
 
@@ -2079,9 +2217,35 @@ export default function RecipeKeeper() {
     setPurchaseSheetItems(
       purchasePickerItems
         .filter((item) => purchasePickerSelected.includes(item.id))
-        .map((item) => ({ id: item.id, name: item.name }))
+        .map((item) => ({ id: item.id, name: item.name, amount: item.amount }))
     );
+    setShoppingNotifError("");
     setShowPurchaseSheet(true);
+  }
+
+  // 구매 시트의 "알림에 띄우고 쿠팡/컬리로" — 알림 권한 확인 → 알림창에 목록 고정 →
+  // 첫 재료 검색을 쇼핑몰 앱으로 연다 (쿠팡은 파트너스 링크라 이후 24시간 구매가 실적에 포함).
+  async function startShoppingNotif(merchant) {
+    const items = purchaseSheetItems;
+    if (!items.length) return;
+    setShoppingNotifError("");
+    try {
+      let perm = await LocalNotifications.checkPermissions();
+      if (perm.display !== "granted") perm = await LocalNotifications.requestPermissions();
+      if (perm.display !== "granted") {
+        setShoppingNotifError("알림 권한이 꺼져 있어요. 휴대폰 설정 > 애플리케이션 > 쿡마크 > 알림에서 켜 주세요.");
+        return;
+      }
+      await ensureShoppingNotifSetup();
+      await showShoppingNotification(items);
+      setShoppingNotifItems(items);
+      saveShoppingNotifItems(items);
+    } catch (e) {
+      setShoppingNotifError("알림을 띄우지 못했어요. 잠시 후 다시 시도해 주세요.");
+      return;
+    }
+    const first = items[0].name;
+    openInShoppingApp(merchant === "kurly" ? getKurlySearchUrl(first) : getCoupangSearchUrl(first));
   }
 
   const visibleRecipes = recipes.filter((r) => {
@@ -3984,6 +4148,32 @@ export default function RecipeKeeper() {
             <p style={{ color: C.muted, fontSize: 10, marginBottom: 12, opacity: 0.8 }}>
               이 화면은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.
             </p>
+            {purchaseSource === "cart" && canUseShoppingNotif() && purchaseSheetItems.length > 0 && (
+              <div className="mb-3">
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => startShoppingNotif("coupang")}
+                    className="flex-1 py-3 rounded-xl font-bold text-sm"
+                    style={{ backgroundColor: MARKET_BADGES.coupang.background, color: "#FFFFFF" }}
+                  >
+                    알림에 띄우고 쿠팡으로
+                  </button>
+                  <button
+                    onClick={() => startShoppingNotif("kurly")}
+                    className="flex-1 py-3 rounded-xl font-bold text-sm"
+                    style={{ backgroundColor: MARKET_BADGES.kurly.background, color: "#FFFFFF" }}
+                  >
+                    알림에 띄우고 컬리로
+                  </button>
+                </div>
+                <p style={{ color: C.muted, fontSize: 11, marginTop: 6, lineHeight: 1.5 }}>
+                  고른 재료가 알림창에 목록으로 떠요. 쇼핑몰에서 화면 위를 쓸어내려 보면서 담으세요.
+                </p>
+                {shoppingNotifError && (
+                  <p style={{ color: "#C0392B", fontSize: 12, marginTop: 6, lineHeight: 1.5 }}>{shoppingNotifError}</p>
+                )}
+              </div>
+            )}
             <div className="flex-1 overflow-y-auto flex flex-col gap-2 min-h-0">
               {purchaseSheetItems.map((item) => (
                 <div

@@ -31,6 +31,11 @@ const config: CapacitorConfig = {
       skipNativeAuth: true,
       providers: ['google.com'],
     },
+    // 장보기 목록 알림: 상태 표시줄 아이콘(흰색 북마크)과 강조색(브랜드 퍼플)
+    LocalNotifications: {
+      smallIcon: 'ic_stat_cookmark',
+      iconColor: '#6B3F5C',
+    },
   },
 };
 
