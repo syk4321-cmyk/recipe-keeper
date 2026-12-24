@@ -380,6 +380,10 @@ async function compressImage(file, maxDim = 900, quality = 0.72) {
     r.onerror = () => reject(new Error("read fail"));
     r.readAsDataURL(file);
   });
+  return compressDataUrl(dataUrl, maxDim, quality);
+}
+
+async function compressDataUrl(dataUrl, maxDim = 900, quality = 0.72) {
   const img = await new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
@@ -396,6 +400,75 @@ async function compressImage(file, maxDim = 900, quality = 0.72) {
   ctx.drawImage(img, 0, 0, w, h);
   return canvas.toDataURL("image/jpeg", quality);
 }
+
+// ---- 사진 저장 방식 ----
+// 레시피는 모두 문서 하나(users/{uid}/data/recipes)에 저장되는데, Firestore 문서는 최대 1MB라
+// 사진을 레시피 안에 직접 넣으면 몇 장만 쌓여도 저장이 실패해요.
+// 그래서 사진은 한 장씩 별도 문서(users/{uid}/data/photo_{id})에 저장하고,
+// 레시피의 photos 배열에는 "photo:{id}" 형태의 참조만 넣어요.
+// (같은 data 컬렉션이라 보안 규칙 변경이 필요 없고, 탈퇴 시 users/{uid} 전체 삭제에 같이 지워져요.)
+const PHOTO_REF_PREFIX = "photo:";
+const photoStorageKey = (id) => `photo_${id}`;
+const isPhotoRef = (p) => typeof p === "string" && p.startsWith(PHOTO_REF_PREFIX);
+const isInlinePhoto = (p) => typeof p === "string" && p.startsWith("data:");
+const photoCache = new Map(); // id -> data URL (앱을 켜 둔 동안만 메모리에 보관)
+const photoLoading = new Map(); // id -> Promise
+
+function loadPhoto(id) {
+  if (photoCache.has(id)) return Promise.resolve(photoCache.get(id));
+  if (photoLoading.has(id)) return photoLoading.get(id);
+  const p = appStorage
+    .get(photoStorageKey(id), false)
+    .then((r) => {
+      photoLoading.delete(id);
+      const v = r && r.value ? r.value : null;
+      if (v) photoCache.set(id, v);
+      return v;
+    })
+    .catch(() => {
+      photoLoading.delete(id);
+      return null;
+    });
+  photoLoading.set(id, p);
+  return p;
+}
+
+function usePhotoSrc(src) {
+  const id = isPhotoRef(src) ? src.slice(PHOTO_REF_PREFIX.length) : null;
+  const [resolved, setResolved] = useState(() => (id ? photoCache.get(id) || null : src));
+  useEffect(() => {
+    if (!id) {
+      setResolved(src);
+      return;
+    }
+    let alive = true;
+    const cached = photoCache.get(id);
+    if (cached) {
+      setResolved(cached);
+      return;
+    }
+    setResolved(null);
+    loadPhoto(id).then((v) => {
+      if (alive) setResolved(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [src, id]);
+  return resolved;
+}
+
+// 레시피 사진 표시용: 참조("photo:...")면 별도 문서에서 불러와서 보여줘요
+function RecipePhoto({ src, alt, className, style }) {
+  const resolved = usePhotoSrc(src);
+  if (!resolved) {
+    return <div className={className} style={{ ...(style || {}), backgroundColor: "#00000010" }} aria-label={alt} />;
+  }
+  return <img src={resolved} alt={alt} className={className} style={style} />;
+}
+
+const MAX_RECIPES = 150; // 1인당 레시피 저장 한도 (2026-12-24 결정)
+const RECIPE_LIMIT_WARN_AT = 140; // 이 개수부터 남은 개수를 미리 안내
 
 // "tip1", "TIP:", "팁", "꿀팁" 등으로 시작하는 줄을 조리팁으로 인식하기 위한 키워드 패턴
 const TIP_LINE_PATTERN = /^\s*(tip\s*\d*[.:)\-]?|꿀팁\s*\d*[.:)\-]?|팁\s*\d*[.:)\-]?)/i;
@@ -757,6 +830,14 @@ export default function RecipeKeeper() {
   // 로그인 직후 레시피를 서버에서 불러오다 실패했을 때, 그 직후에 자동으로
   // 실행되는 "저장" 이펙트가 빈 목록을 그대로 서버에 덮어쓰지 않도록 막는 플래그
   const skipNextRecipesSaveRef = useRef(false);
+  // 사진 분리 저장: 진행 중 여부, 마지막으로 저장된 레시피들이 참조하던 사진 id 목록
+  const extractingPhotosRef = useRef(false);
+  const savedPhotoIdsRef = useRef(null);
+  // 저장 실패 알림 / 레시피 개수 한도 시트
+  const [saveError, setSaveError] = useState(false);
+  const [closingSaveError, setClosingSaveError] = useState(false);
+  const [showRecipeLimit, setShowRecipeLimit] = useState(false);
+  const [closingRecipeLimit, setClosingRecipeLimit] = useState(false);
   // ---- 온보딩 슬라이드 / 코치마크 ----
   const showOnboardingRef = useRef(false);
   const showCoachmarkRef = useRef(false);
@@ -1427,6 +1508,9 @@ export default function RecipeKeeper() {
           const migrated = parsed.map((rec) =>
             rec.photos ? rec : { ...rec, photos: rec.photo ? [rec.photo] : [] }
           );
+          const loadedIds = new Set();
+          migrated.forEach((rec) => (rec.photos || []).forEach((p) => { if (isPhotoRef(p)) loadedIds.add(p.slice(PHOTO_REF_PREFIX.length)); }));
+          savedPhotoIdsRef.current = loadedIds;
           setRecipes(migrated);
         }
       } catch (e) {
@@ -1527,8 +1611,91 @@ export default function RecipeKeeper() {
       skipNextRecipesSaveRef.current = false;
       return;
     }
-    appStorage.set("recipes", JSON.stringify(recipes), false).catch(() => {});
+    // 레시피 안에 사진 데이터가 직접 들어 있으면(새로 올린 사진, 예전 방식으로 저장된 사진)
+    // 먼저 사진을 별도 문서로 옮기고 참조로 바꾼 뒤 저장해요. 바꾸고 나면 이 이펙트가 다시 돌면서 저장돼요.
+    if (recipes.some((r) => (r.photos || []).some(isInlinePhoto))) {
+      extractInlinePhotos(recipes);
+      return;
+    }
+    const currentIds = new Set();
+    recipes.forEach((r) => (r.photos || []).forEach((p) => { if (isPhotoRef(p)) currentIds.add(p.slice(PHOTO_REF_PREFIX.length)); }));
+    appStorage.set("recipes", JSON.stringify(recipes), false).then((res) => {
+      if (!res) {
+        showSaveError();
+        return;
+      }
+      // 레시피 삭제·사진 삭제로 더 이상 쓰지 않는 사진 문서는 지워요
+      const prev = savedPhotoIdsRef.current;
+      if (prev) {
+        prev.forEach((id) => {
+          if (!currentIds.has(id)) {
+            appStorage.delete(photoStorageKey(id), false).catch(() => {});
+            photoCache.delete(id);
+          }
+        });
+      }
+      savedPhotoIdsRef.current = currentIds;
+    }).catch(() => showSaveError());
   }, [recipes, ready]);
+
+  async function extractInlinePhotos(list) {
+    if (extractingPhotosRef.current) return;
+    extractingPhotosRef.current = true;
+    const mapping = new Map();
+    try {
+      for (const r of list) {
+        for (const p of r.photos || []) {
+          if (!isInlinePhoto(p) || mapping.has(p)) continue;
+          const id = uid() + uid();
+          const res = await appStorage.set(photoStorageKey(id), p, false);
+          if (!res) throw new Error("photo save failed");
+          photoCache.set(id, p);
+          mapping.set(p, PHOTO_REF_PREFIX + id);
+        }
+      }
+    } catch (e) {
+      extractingPhotosRef.current = false;
+      showSaveError();
+      return;
+    }
+    extractingPhotosRef.current = false;
+    if (mapping.size === 0) return;
+    setRecipes((prev) =>
+      prev.map((r) =>
+        (r.photos || []).some((p) => mapping.has(p))
+          ? { ...r, photos: r.photos.map((p) => mapping.get(p) || p) }
+          : r
+      )
+    );
+  }
+
+  function showSaveError() {
+    setClosingSaveError(false);
+    setSaveError(true);
+  }
+  useEffect(() => {
+    if (!saveError) return;
+    const t1 = setTimeout(() => setClosingSaveError(true), 3500);
+    const t2 = setTimeout(() => { setSaveError(false); setClosingSaveError(false); }, 3800);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [saveError]);
+
+  function openRecipeLimit() {
+    setClosingRecipeLimit(false);
+    setShowRecipeLimit(true);
+  }
+  function closeRecipeLimit() {
+    setClosingRecipeLimit(true);
+    setTimeout(() => { setShowRecipeLimit(false); setClosingRecipeLimit(false); }, 260);
+  }
+  // 새 레시피를 추가하려는 순간 한도를 확인. 한도면 안내 시트를 띄우고 false
+  function canAddRecipe() {
+    if (recipes.length >= MAX_RECIPES) {
+      openRecipeLimit();
+      return false;
+    }
+    return true;
+  }
   useEffect(() => { if (ready) appStorage.set("folders", JSON.stringify(folders), false).catch(() => {}); }, [folders, ready]);
   useEffect(() => { if (ready) appStorage.set("categories", JSON.stringify(categories), false).catch(() => {}); }, [categories, ready]);
   useEffect(() => { if (ready) appStorage.set("cardLayout", cardLayout, false).catch(() => {}); }, [cardLayout, ready]);
@@ -1735,7 +1902,13 @@ export default function RecipeKeeper() {
       setLoadingMsg("가져온 내용을 레시피로 정리하는 중...");
       const combined = `${data.title ? `제목: ${data.title}\n\n` : ""}${data.text}`;
       const parsed = await callClaude([{ type: "text", text: TEXT_PROMPT(combined) }]);
-      const thumbnail = data.thumbnail || getYoutubeThumbnail(rawUrl);
+      // 인스타그램: 서버가 받아 온 썸네일 이미지(thumbnailData)를 압축해서 사진으로 저장해요.
+      // (인스타 썸네일 주소는 시간이 지나면 만료돼서 주소만 저장하면 나중에 깨져요.)
+      // 유튜브: 썸네일 주소가 바뀌지 않아서 주소를 그대로 써요.
+      let thumbnail = getYoutubeThumbnail(rawUrl);
+      if (!thumbnail && data.thumbnailData) {
+        thumbnail = await compressDataUrl(data.thumbnailData).catch(() => null);
+      }
       openPreview(parsed, "manual", (data.title || fallbackLabel).slice(0, 200), {
         note: `원본 링크: ${rawUrl.trim()}`,
         photos: thumbnail ? [thumbnail] : [],
@@ -1898,6 +2071,7 @@ export default function RecipeKeeper() {
 
   function saveDraft() {
     if (!draft.title.trim()) return;
+    if (!isEditingExisting && !canAddRecipe()) return;
     const clean = {
       ...draft,
       ingredients: draft.ingredients.filter((i) => i.name.trim()),
@@ -2521,7 +2695,7 @@ export default function RecipeKeeper() {
                       style={{ backgroundColor: C.raised }}
                     >
                       {r.photos && r.photos[0] ? (
-                        <img src={r.photos[0]} alt={r.title} className="w-full h-full object-cover" />
+                        <RecipePhoto src={r.photos[0]} alt={r.title} className="w-full h-full object-cover" />
                       ) : (
                         <ChefHat size={28} color={C.muted} />
                       )}
@@ -2559,7 +2733,7 @@ export default function RecipeKeeper() {
                       style={{ backgroundColor: C.raised }}
                     >
                       {r.photos && r.photos[0] ? (
-                        <img src={r.photos[0]} alt={r.title} className="w-full h-full object-cover" />
+                        <RecipePhoto src={r.photos[0]} alt={r.title} className="w-full h-full object-cover" />
                       ) : (
                         <ChefHat size={26} color={C.muted} />
                       )}
@@ -2642,7 +2816,7 @@ export default function RecipeKeeper() {
               <div className="flex gap-2 mt-2 overflow-x-auto pb-1 min-w-0">
                 {(draft.photos || []).map((p, idx) => (
                   <div key={idx} className="relative shrink-0" style={{ width: 96, height: 96 }}>
-                    <img
+                    <RecipePhoto
                       src={p}
                       alt={`사진 ${idx + 1}`}
                       className="w-full h-full object-cover rounded-xl"
@@ -3011,7 +3185,7 @@ export default function RecipeKeeper() {
               <div className="relative rounded-2xl overflow-hidden">
                 <div className="flex gap-2 overflow-x-auto snap-x snap-mandatory min-w-0" style={{ height: 200 }}>
                   {selectedRecipe.photos.map((p, idx) => (
-                    <img
+                    <RecipePhoto
                       key={idx}
                       src={p}
                       alt={`${selectedRecipe.title} 사진 ${idx + 1}`}
@@ -3698,7 +3872,7 @@ export default function RecipeKeeper() {
                           style={{ backgroundColor: C.raised }}
                         >
                           {r.photos && r.photos[0] ? (
-                            <img src={r.photos[0]} alt={r.title} className="w-full h-full object-cover" />
+                            <RecipePhoto src={r.photos[0]} alt={r.title} className="w-full h-full object-cover" />
                           ) : (
                             <ChefHat size={16} color={C.muted} />
                           )}
@@ -3735,7 +3909,7 @@ export default function RecipeKeeper() {
                     style={{ backgroundColor: C.raised }}
                   >
                     {r.photos && r.photos[0] ? (
-                      <img src={r.photos[0]} alt={r.title} className="w-full h-full object-cover" />
+                      <RecipePhoto src={r.photos[0]} alt={r.title} className="w-full h-full object-cover" />
                     ) : (
                       <ChefHat size={20} color={C.muted} />
                     )}
@@ -3782,7 +3956,7 @@ export default function RecipeKeeper() {
             </button>
             <button
               ref={addBtnRef}
-              onClick={() => setShowAddSheet(true)}
+              onClick={() => { if (canAddRecipe()) setShowAddSheet(true); }}
               aria-label="레시피 추가"
               className="w-10 h-10 rounded-full flex items-center justify-center"
               style={{ backgroundColor: C.ember, color: C.ink }}
@@ -3829,6 +4003,11 @@ export default function RecipeKeeper() {
               <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 22 }}>레시피 담기</h3>
               <button onClick={closeAddSheet}><X size={22} color={C.muted} /></button>
             </div>
+            {recipes.length >= RECIPE_LIMIT_WARN_AT && (
+              <p style={{ fontSize: 13, color: C.muted, marginTop: -8, marginBottom: 12 }}>
+                레시피는 {MAX_RECIPES}개까지 저장할 수 있어요 · 남은 개수 {Math.max(0, MAX_RECIPES - recipes.length)}개
+              </p>
+            )}
 
             <button
               onClick={() => setShowShareFeatureInfo(true)}
@@ -4723,6 +4902,54 @@ export default function RecipeKeeper() {
         <div className="fixed inset-0 flex flex-col items-center justify-center ck-backdrop z-30" style={{ backgroundColor: "#000000cc" }}>
           <Loader2 size={32} className="animate-spin" color={C.turmeric} />
           <p className="mt-3 text-sm" style={{ color: C.ink }}>{loadingMsg}</p>
+        </div>
+      )}
+
+      {/* ---------- 저장 실패 알림 ---------- */}
+      {saveError && (
+        <div
+          className="fixed left-1/2 -translate-x-1/2 px-5 py-3 rounded-2xl z-40 text-sm font-bold"
+          style={{
+            bottom: 100,
+            backgroundColor: "#C0392B",
+            color: "#FFFFFF",
+            boxShadow: "0 4px 16px #00000055",
+            whiteSpace: "nowrap",
+            animation: `${closingSaveError ? "coachBubbleOut" : "coachBubbleIn"} 0.28s ease-out forwards`,
+          }}
+          role="alert"
+        >
+          저장하지 못했어요. 인터넷 연결을 확인해 주세요.
+        </div>
+      )}
+
+      {/* ---------- 레시피 저장 한도 안내 시트 ---------- */}
+      {showRecipeLimit && (
+        <div
+          className={`${closingRecipeLimit ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-40`}
+          style={{ backgroundColor: "#00000099" }}
+          onClick={closeRecipeLimit}
+        >
+          <div
+            className={`${closingRecipeLimit ? "sheet-content-out" : "sheet-content"} w-full rounded-t-3xl p-5`}
+            style={{ backgroundColor: C.ink, border: `1px solid ${C.line}` }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>
+              레시피는 {MAX_RECIPES}개까지 저장할 수 있어요
+            </h3>
+            <p style={{ color: C.muted, fontSize: 15, marginTop: 6, lineHeight: 1.6 }}>
+              지금 {recipes.length}개를 저장했어요. 안 쓰는 레시피를 지우면 새 레시피를 담을 수 있어요.
+              더 많이 저장하는 기능을 준비하고 있어요.
+            </p>
+            <button
+              onClick={closeRecipeLimit}
+              className="w-full py-3 rounded-xl font-bold mt-5"
+              style={{ backgroundColor: C.ember, color: "#FFFFFF" }}
+            >
+              확인
+            </button>
+          </div>
         </div>
       )}
 

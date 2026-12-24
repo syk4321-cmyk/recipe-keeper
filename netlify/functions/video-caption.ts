@@ -406,6 +406,32 @@ async function fetchOgDescription(
   return { title, text: description, thumbnail: image || undefined };
 }
 
+// 인스타그램 썸네일 주소는 유효 기간이 있어 며칠~몇 주 뒤에 열리지 않아요.
+// 그래서 레시피를 가져오는 이 순간(주소가 아직 살아 있을 때) 이미지를 받아서
+// data URL로 같이 돌려주고, 앱이 압축해 자체 저장소(Firestore)에 저장합니다.
+const MAX_THUMBNAIL_BYTES = 3 * 1024 * 1024;
+async function fetchImageAsDataUrl(url: string | undefined): Promise<string | undefined> {
+  if (!url || !/^https:\/\//i.test(url)) return undefined;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": BROWSER_UA, Accept: "image/*" },
+      signal: controller.signal,
+    });
+    if (!res.ok) return undefined;
+    const type = (res.headers.get("content-type") || "").split(";")[0].trim();
+    if (!type.startsWith("image/")) return undefined;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length === 0 || buf.length > MAX_THUMBNAIL_BYTES) return undefined;
+    return `data:${type};base64,${buf.toString("base64")}`;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default async function handler(request: Request): Promise<Response> {
   if (request.method !== "POST") {
     return jsonResponse({ error: "Method not allowed" }, 405);
@@ -502,6 +528,7 @@ export default async function handler(request: Request): Promise<Response> {
         title: result.title,
         text: result.text,
         thumbnail: result.thumbnail,
+        thumbnailData: await fetchImageAsDataUrl(result.thumbnail),
       });
     }
 
@@ -513,6 +540,7 @@ export default async function handler(request: Request): Promise<Response> {
         title: viaApify.title,
         text: viaApify.text,
         thumbnail: viaApify.thumbnail,
+        thumbnailData: await fetchImageAsDataUrl(viaApify.thumbnail),
       });
     }
 
