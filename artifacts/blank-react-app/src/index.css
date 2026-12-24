@@ -107,6 +107,9 @@
     margin: 0;
     min-width: 320px;
     background: #f7f0e6;
+    /* 앱 전체 문구가 단어 중간에서 끊기지 않게. 띄어쓰기 없이 아주 긴 글자(링크 등)만 예외로 끊음 */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
 
   #root {
