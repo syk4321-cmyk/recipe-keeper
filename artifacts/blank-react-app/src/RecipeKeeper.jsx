@@ -759,6 +759,8 @@ export default function RecipeKeeper() {
   // ---- 온보딩 슬라이드 / 코치마크 ----
   const showOnboardingRef = useRef(false);
   const showCoachmarkRef = useRef(false);
+  const coachStepRef = useRef(0);
+  const onboardTouchRef = useRef(null);
   const rootRef = useRef(null);
   const homeSearchBtnRef = useRef(null);
   const addBtnRef = useRef(null);
@@ -799,15 +801,18 @@ export default function RecipeKeeper() {
   useEffect(() => {
     function handlePopState() {
       // 열려있는 팝업/시트가 있으면 화면 이동보다 그것부터 닫아요.
-      // 코치마크가 떠있으면 뒤로가기로 코치마크부터 닫아요.
+      // 코치마크가 떠있으면 뒤로가기로 코치마크부터 처리해요.
       if (showCoachmarkRef.current) {
         pushBackGuard();
-        closeCoachmark();
+        // 첫 단계가 아니면 이전 단계로, 첫 단계에서만 닫아요.
+        if (coachStepRef.current > 0) setCoachStep((s) => Math.max(s - 1, 0));
+        else closeCoachmark();
         return;
       }
       // 온보딩 중에는 뒤로가기로 앱을 나가지 않고, 이전 슬라이드로만 이동해요.
       if (showOnboardingRef.current) {
         pushBackGuard();
+        setOnboardDir("back");
         setOnboardIndex((i) => (i > 0 ? i - 1 : i));
         return;
       }
@@ -962,12 +967,14 @@ export default function RecipeKeeper() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [closingOnboarding, setClosingOnboarding] = useState(false);
   const [onboardIndex, setOnboardIndex] = useState(0);
+  const [onboardDir, setOnboardDir] = useState("next"); // 슬라이드가 움직이는 방향
   const closeOnboarding = useCallback((markSeen) => {
     setClosingOnboarding(true);
     setTimeout(() => {
       setShowOnboarding(false);
       setClosingOnboarding(false);
       setOnboardIndex(0);
+      setOnboardDir("next");
       if (markSeen) {
         appStorage.set("hasSeenOnboarding", "true", false).catch(() => {});
         setView("home");
@@ -1154,6 +1161,7 @@ export default function RecipeKeeper() {
   confirmDeleteCategoryRef.current = confirmDeleteCategory;
   showOnboardingRef.current = showOnboarding;
   showCoachmarkRef.current = showCoachmark;
+  coachStepRef.current = coachStep;
 
   // 코치마크가 짚어야 할 요소(+ 버튼 / 재료검색 / 장바구니 버튼)의 화면 위치를 계산해요.
   const [coachRect, setCoachRect] = useState(null);
@@ -1177,10 +1185,10 @@ export default function RecipeKeeper() {
 
   const COACH_STEPS = [
     { text: "새 레시피를\n추가해요", bubble: "top" },
-    { text: "재료로 레시피를 찾아보세요", bubble: "bottom" },
-    { text: "담아둔 재료는 여기서 확인해요", bubble: "top" },
+    { text: "재료로 레시피를\n찾아보세요", bubble: "bottom" },
+    { text: "담아둔 재료는\n여기서 확인해요", bubble: "top" },
     {
-      text: "다른 사용자들과 원하는 기능을 제안하고 투표할 수 있어요",
+      text: "다른 사용자들과 원하는 기능을\n제안하고 투표할 수 있어요",
       bubble: "bottom",
       preview: true,
     },
@@ -1188,6 +1196,9 @@ export default function RecipeKeeper() {
   function advanceCoach() {
     if (coachStep < COACH_STEPS.length - 1) setCoachStep((s) => s + 1);
     else closeCoachmark();
+  }
+  function retreatCoach() {
+    setCoachStep((s) => Math.max(s - 1, 0));
   }
   // 등록/수정 화면에서 카테고리·폴더를 바로 추가할 때 쓰는 입력창 상태
   const [editCategoryAddOpen, setEditCategoryAddOpen] = useState(false);
@@ -2320,6 +2331,8 @@ export default function RecipeKeeper() {
         .onboard-screen-out { animation: onboardScreenOut 0.28s cubic-bezier(0.32, 0, 0.67, 0) forwards; }
         @keyframes onboardStepIn { from { opacity: 0; transform: translateX(26px); } to { opacity: 1; transform: translateX(0); } }
         .onboard-step-in { animation: onboardStepIn 0.3s cubic-bezier(0.22, 0.61, 0.36, 1); }
+        @keyframes onboardStepBackIn { from { opacity: 0; transform: translateX(-26px); } to { opacity: 1; transform: translateX(0); } }
+        .onboard-step-back-in { animation: onboardStepBackIn 0.3s cubic-bezier(0.22, 0.61, 0.36, 1); }
         @keyframes coachBubbleIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes coachBubbleOut { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(10px); } }
         .coach-bubble-in { animation: coachBubbleIn 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
@@ -4672,17 +4685,17 @@ export default function RecipeKeeper() {
           {
             logo: true,
             title: "레시피, 이제 흩어지지 않게",
-            body: "유튜브와 인스타그램에서 본 레시피를\n스크린샷 더미 속에 묻지 말고 쿡마크에\n모아두세요.",
+            body: "유튜브와 인스타그램에서 본 레시피를\n스크린샷 더미 속에 묻지 말고\n쿡마크에 모아두세요.",
           },
           {
             Icon: Link2,
             title: "링크만 붙여넣으면 끝",
-            body: "유튜브·인스타 링크를 붙여넣으면 재료와 조리 순서를 자동으로 정리해 드려요.",
+            body: "유튜브·인스타 링크를 붙여넣으면\n재료와 조리 순서를\n자동으로 정리해 드려요.",
           },
           {
             Icon: Share2,
             title: "공유 버튼으로 더 빠르게",
-            body: "레시피 영상을 보다가 공유 버튼을 눌러 쿡마크를 선택하면 바로 저장돼요.",
+            body: "레시피 영상을 보다가\n공유 버튼을 눌러 쿡마크를 선택하면\n바로 저장돼요.",
           },
           {
             Icon: ShoppingCart,
@@ -4691,13 +4704,49 @@ export default function RecipeKeeper() {
           },
         ];
         const slide = ONBOARD_SLIDES[onboardIndex];
+        const isFirst = onboardIndex === 0;
         const isLast = onboardIndex === ONBOARD_SLIDES.length - 1;
+        const goNext = () => {
+          setOnboardDir("next");
+          setOnboardIndex((i) => Math.min(i + 1, ONBOARD_SLIDES.length - 1));
+        };
+        const goPrev = () => {
+          setOnboardDir("back");
+          setOnboardIndex((i) => Math.max(i - 1, 0));
+        };
         return (
           <div
             className={`${closingOnboarding ? "onboard-screen-out" : "onboard-screen-in"} fixed inset-0 ck-shell mx-auto z-50 flex flex-col`}
-            style={{ backgroundColor: C.card }}
+            style={{ backgroundColor: C.card, touchAction: "pan-y" }}
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              onboardTouchRef.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+            }}
+            onTouchCancel={() => { onboardTouchRef.current = null; }}
+            onTouchEnd={(e) => {
+              // 좌우로 밀면 앞뒤 슬라이드로 이동해요.
+              const start = onboardTouchRef.current;
+              onboardTouchRef.current = null;
+              if (!start || closingOnboarding) return;
+              const dx = e.changedTouches[0].clientX - start.x;
+              const dy = e.changedTouches[0].clientY - start.y;
+              if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+              if (dx < 0 && !isLast) goNext();
+              if (dx > 0 && !isFirst) goPrev();
+            }}
           >
-            <div key={onboardIndex} className="onboard-step-in flex-1 flex flex-col items-center justify-center px-9 pb-24 text-center">
+            <div className="flex justify-end px-4 pt-4" style={{ minHeight: 60 }}>
+              {!isLast && (
+                <button
+                  onClick={() => closeOnboarding(true)}
+                  className="px-3 py-2"
+                  style={{ color: C.muted, fontSize: 13.5 }}
+                >
+                  건너뛰기
+                </button>
+              )}
+            </div>
+            <div key={onboardIndex} className={`${onboardDir === "back" ? "onboard-step-back-in" : "onboard-step-in"} flex-1 flex flex-col items-center justify-center px-6 pb-24 text-center`}>
               <div
                 className="w-24 h-24 rounded-3xl flex items-center justify-center mb-8 overflow-hidden"
                 style={{ backgroundColor: slide.logo ? "transparent" : C.emberSoft }}
@@ -4709,11 +4758,11 @@ export default function RecipeKeeper() {
                 )}
               </div>
               <h1
-                style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 21, color: C.paper, lineHeight: 1.45, whiteSpace: "pre-line" }}
+                style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 21, color: C.paper, lineHeight: 1.45, whiteSpace: "pre-line", wordBreak: "keep-all", overflowWrap: "break-word" }}
               >
                 {slide.title}
               </h1>
-              <p className="mt-3" style={{ color: C.muted, fontSize: 14.5, lineHeight: 1.65, maxWidth: 250, whiteSpace: "pre-line" }}>
+              <p className="mt-3" style={{ color: C.muted, fontSize: 14.5, lineHeight: 1.65, maxWidth: 300, whiteSpace: "pre-line", wordBreak: "keep-all", overflowWrap: "break-word" }}>
                 {slide.body}
               </p>
             </div>
@@ -4734,18 +4783,19 @@ export default function RecipeKeeper() {
             </div>
 
             <div className="flex items-center justify-between px-6 pb-8">
-              {!isLast ? (
+              {!isFirst ? (
                 <button
-                  onClick={() => closeOnboarding(true)}
-                  style={{ color: C.muted, fontSize: 13.5 }}
+                  onClick={goPrev}
+                  className="px-3 py-2 -ml-3"
+                  style={{ color: C.muted, fontSize: 14 }}
                 >
-                  건너뛰기
+                  이전
                 </button>
               ) : (
                 <span />
               )}
               <button
-                onClick={() => (isLast ? closeOnboarding(true) : setOnboardIndex((i) => i + 1))}
+                onClick={() => (isLast ? closeOnboarding(true) : goNext())}
                 className="rounded-full font-bold"
                 style={{
                   backgroundColor: C.ember,
@@ -4819,20 +4869,30 @@ export default function RecipeKeeper() {
                 </div>
               </div>
             )}
-            <p style={{ color: C.paper, fontSize: 13, lineHeight: 1.5, marginBottom: 10, whiteSpace: "pre-line" }}>
+            <p style={{ color: C.paper, fontSize: 13, lineHeight: 1.5, marginBottom: 10, whiteSpace: "pre-line", wordBreak: "keep-all", overflowWrap: "break-word" }}>
               {COACH_STEPS[coachStep].text}
             </p>
             <div className="flex items-center justify-between">
               <span style={{ color: C.muted, fontSize: 11 }}>
                 {coachStep + 1} / {COACH_STEPS.length}
               </span>
-              <button
-                onClick={advanceCoach}
-                className="rounded-full font-bold"
-                style={{ backgroundColor: C.ember, color: C.ink, padding: "6px 14px", fontSize: 12 }}
-              >
-                {coachStep === COACH_STEPS.length - 1 ? "확인" : "다음"}
-              </button>
+              <div className="flex items-center gap-1">
+                {coachStep > 0 && (
+                  <button
+                    onClick={retreatCoach}
+                    style={{ color: C.muted, padding: "6px 10px", fontSize: 12 }}
+                  >
+                    이전
+                  </button>
+                )}
+                <button
+                  onClick={advanceCoach}
+                  className="rounded-full font-bold"
+                  style={{ backgroundColor: C.ember, color: C.ink, padding: "6px 14px", fontSize: 12 }}
+                >
+                  {coachStep === COACH_STEPS.length - 1 ? "확인" : "다음"}
+                </button>
+              </div>
             </div>
           </div>
         </>
