@@ -752,6 +752,7 @@ export default function RecipeKeeper() {
   const showPurchaseSheetRef = useRef(false);
   const showPurchasePickerSheetRef = useRef(false);
   const showGuestLogoutConfirmRef = useRef(false);
+  const showLogoutConfirmRef = useRef(false);
   const showDeleteAccountRef = useRef(false);
   // 로그인 직후 레시피를 서버에서 불러오다 실패했을 때, 그 직후에 자동으로
   // 실행되는 "저장" 이펙트가 빈 목록을 그대로 서버에 덮어쓰지 않도록 막는 플래그
@@ -877,6 +878,11 @@ export default function RecipeKeeper() {
         closeGuestLogoutConfirm();
         return;
       }
+      if (showLogoutConfirmRef.current) {
+        pushBackGuard();
+        closeLogoutConfirm();
+        return;
+      }
       if (showDeleteAccountRef.current) {
         pushBackGuard();
         closeDeleteAccount();
@@ -946,6 +952,10 @@ export default function RecipeKeeper() {
   const [closingFolderManage, setClosingFolderManage] = useState(false);
   const [closingCategoryManage, setClosingCategoryManage] = useState(false);
   const [closingGuestLogoutConfirm, setClosingGuestLogoutConfirm] = useState(false);
+  // 일반(구글) 계정 로그아웃 확인 시트
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [closingLogoutConfirm, setClosingLogoutConfirm] = useState(false);
+  showLogoutConfirmRef.current = showLogoutConfirm;
   // 회원 탈퇴(게스트는 "데이터 삭제") 확인 시트
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [closingDeleteAccount, setClosingDeleteAccount] = useState(false);
@@ -1026,6 +1036,13 @@ export default function RecipeKeeper() {
       setGuestLinkError("");
     }, 260);
   }, []);
+  const closeLogoutConfirm = useCallback(() => {
+    setClosingLogoutConfirm(true);
+    setTimeout(() => {
+      setShowLogoutConfirm(false);
+      setClosingLogoutConfirm(false);
+    }, 260);
+  }, []);
   const closeDeleteAccount = useCallback(() => {
     // 삭제가 진행 중이거나 끝난 뒤에는 시트를 닫지 않음 (완료 후 자동으로 로그인 화면으로 이동)
     if (deleteAccountStatusRef.current !== "idle") return;
@@ -1041,8 +1058,14 @@ export default function RecipeKeeper() {
       setGuestLinkError("");
       setShowGuestLogoutConfirm(true);
     } else {
-      signOut(auth);
+      setShowLogoutConfirm(true);
     }
+  }
+  function handleConfirmLogout() {
+    // 시트를 닫아 두고 로그아웃해야, 다시 로그인했을 때 시트가 떠 있지 않아요.
+    setShowLogoutConfirm(false);
+    setClosingLogoutConfirm(false);
+    signOut(auth);
   }
   // 로그아웃이 실제로 일어나는 두 경로(데이터 포기하고 로그아웃 / 구글 연결 후
   // 로그아웃) 공통 마무리 — 시트를 열림 상태로 남겨두면, 로그아웃 직후 새로
@@ -4555,6 +4578,44 @@ export default function RecipeKeeper() {
         </div>
       )}
 
+      {/* ---------- 일반 계정 로그아웃 확인 시트 ---------- */}
+      {showLogoutConfirm && (
+        <div
+          className={`${closingLogoutConfirm ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-40`}
+          style={{ backgroundColor: "#00000099" }}
+          onClick={closeLogoutConfirm}
+        >
+          <div
+            className={`${closingLogoutConfirm ? "sheet-content-out" : "sheet-content"} w-full rounded-t-3xl p-5`}
+            style={{ backgroundColor: C.ink, border: `1px solid ${C.line}`, wordBreak: "keep-all", overflowWrap: "break-word" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>
+              로그아웃할까요?
+            </h3>
+            <p style={{ color: C.muted, fontSize: 15, marginTop: 6, lineHeight: 1.6, whiteSpace: "pre-line" }}>
+              {"저장한 레시피는 그대로 남아 있어요.\n같은 계정으로 다시 로그인하면 볼 수 있어요."}
+            </p>
+            <div className="flex gap-2 mt-5">
+              <button
+                onClick={closeLogoutConfirm}
+                className="flex-1 py-3 rounded-xl font-bold"
+                style={{ backgroundColor: C.raised, color: C.muted }}
+              >
+                취소
+              </button>
+              <button
+                onClick={handleConfirmLogout}
+                className="flex-1 py-3 rounded-xl font-bold"
+                style={{ backgroundColor: C.ember, color: C.ink }}
+              >
+                로그아웃
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ---------- 회원 탈퇴 / 게스트 데이터 삭제 확인 시트 ---------- */}
       {showDeleteAccount && (
         <div
@@ -4564,7 +4625,7 @@ export default function RecipeKeeper() {
         >
           <div
             className={`${closingDeleteAccount ? "sheet-content-out" : "sheet-content"} w-full rounded-t-3xl p-5`}
-            style={{ backgroundColor: C.ink, border: `1px solid ${C.line}` }}
+            style={{ backgroundColor: C.ink, border: `1px solid ${C.line}`, wordBreak: "keep-all", overflowWrap: "break-word" }}
             onClick={(e) => e.stopPropagation()}
           >
             {deleteAccountStatus === "done" ? (
@@ -4580,10 +4641,10 @@ export default function RecipeKeeper() {
                 <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>
                   {user?.isAnonymous ? "게스트 데이터를 삭제할까요?" : "쿡마크에서 탈퇴할까요?"}
                 </h3>
-                <p style={{ color: C.muted, fontSize: 15, marginTop: 6, lineHeight: 1.6 }}>
-                  저장한 레시피와 사진, 폴더, 장보기 목록, 검색 기록, 쿠키 대화가 모두 삭제되고
-                  {user?.isAnonymous ? " 게스트 계정도 사라져요." : " 계정 정보도 함께 삭제돼요."}
-                  {" "}삭제한 데이터는 복구할 수 없어요.
+                <p style={{ color: C.muted, fontSize: 15, marginTop: 6, lineHeight: 1.6, whiteSpace: "pre-line" }}>
+                  {"저장한 레시피와 사진, 폴더, 장보기 목록,\n검색 기록, 쿠키 대화가 모두 삭제되고\n"}
+                  {user?.isAnonymous ? "게스트 계정도 사라져요." : "계정 정보도 함께 삭제돼요."}
+                  {"\n삭제한 데이터는 복구할 수 없어요."}
                 </p>
                 <p style={{ color: C.muted, fontSize: 12, marginTop: 8, lineHeight: 1.5 }}>
                   기능 제안 게시판에 남긴 글은 작성자 정보 없이 남아 있어요.
