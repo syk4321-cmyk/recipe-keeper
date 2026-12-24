@@ -2554,8 +2554,21 @@ export default function RecipeKeeper() {
                 <img src={COOKMARK_LOGO} alt="쿡마크 로고" style={{ width: 40, height: 40, borderRadius: 10 }} />
                 <h1 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 30, fontWeight: 800, color: C.paper }}>Cookmark</h1>
               </div>
-              <p style={{ color: C.muted, fontSize: 15, marginTop: 2, whiteSpace: "nowrap" }}>
-                {recipes.length}개의 레시피를 모아뒀어요
+              <p className="flex items-center gap-1.5" style={{ color: C.muted, fontSize: 15, marginTop: 2, whiteSpace: "nowrap" }}>
+                <span>
+                  {recipes.length}개의 레시피를 모아뒀어요{" "}
+                  <span style={{ opacity: 0.75, fontSize: 13 }}>({recipes.length}/{MAX_RECIPES})</span>
+                </span>
+                {recipes.length >= RECIPE_LIMIT_WARN_AT && (
+                  <button
+                    onClick={openRecipeLimit}
+                    aria-label="레시피 저장 한도 안내"
+                    className="flex items-center justify-center shrink-0"
+                    style={{ width: 20, height: 20, borderRadius: "50%", border: "2px solid #D93025", color: "#D93025", fontSize: 13, fontWeight: 800, lineHeight: 1 }}
+                  >
+                    !
+                  </button>
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2 mt-1 shrink-0">
@@ -4003,11 +4016,6 @@ export default function RecipeKeeper() {
               <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 22 }}>레시피 담기</h3>
               <button onClick={closeAddSheet}><X size={22} color={C.muted} /></button>
             </div>
-            {recipes.length >= RECIPE_LIMIT_WARN_AT && (
-              <p style={{ fontSize: 13, color: C.muted, marginTop: -8, marginBottom: 12 }}>
-                레시피는 {MAX_RECIPES}개까지 저장할 수 있어요 · 남은 개수 {Math.max(0, MAX_RECIPES - recipes.length)}개
-              </p>
-            )}
 
             <button
               onClick={() => setShowShareFeatureInfo(true)}
@@ -4939,8 +4947,9 @@ export default function RecipeKeeper() {
               레시피는 {MAX_RECIPES}개까지 저장할 수 있어요
             </h3>
             <p style={{ color: C.muted, fontSize: 15, marginTop: 6, lineHeight: 1.6 }}>
-              지금 {recipes.length}개를 저장했어요. 안 쓰는 레시피를 지우면 새 레시피를 담을 수 있어요.
-              더 많이 저장하는 기능을 준비하고 있어요.
+              {recipes.length >= MAX_RECIPES
+                ? `지금 ${recipes.length}개를 저장해서 더 이상 저장할 수 없어요. 안 쓰는 레시피를 지우면 새 레시피를 담을 수 있어요.`
+                : `지금 ${recipes.length}개를 저장했어요. ${MAX_RECIPES - recipes.length}개를 더 저장하면 새 레시피를 담을 수 없어요.`}
             </p>
             <button
               onClick={closeRecipeLimit}
