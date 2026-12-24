@@ -3577,7 +3577,7 @@ export default function RecipeKeeper() {
                 <SettingsRow
                   Icon={ShieldCheck}
                   title="개인정보처리방침"
-                  onClick={() => window.open("/privacy-policy.html", "_blank")}
+                  onClick={() => openInNewTab("https://sungnyeosw.com/privacy/cookmark")}
                   last
                 />
               </div>
