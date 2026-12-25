@@ -580,6 +580,12 @@ function getCoupangSearchUrl(query) {
   return `https://www.coupang.com/np/search?q=${encodeURIComponent(query)}&lptag=${COUPANG_PARTNERS_ID}`;
 }
 
+// 쿠팡 앱 전용 주소. 웹 주소는 폰이 크롬으로 열어 쿠팡 앱 로그인이 이어지지 않아서 앱을 먼저 연다.
+// (공식 문서에 없는 주소이고, 이 경로의 파트너스 수수료 인정 여부는 확인 필요 — 2026-12-25)
+function getCoupangAppSearchUrl(query) {
+  return `coupang://search?q=${encodeURIComponent(query)}&lptag=${COUPANG_PARTNERS_ID}`;
+}
+
 function getKurlySearchUrl(query) {
   return `https://www.kurly.com/search?sword=${encodeURIComponent(query)}`;
 }
@@ -681,16 +687,23 @@ function saveShoppingNotifItems(items) {
   } catch (e) {}
 }
 
-// 쇼핑몰은 가능하면 설치된 앱으로 연다 (안드로이드가 쿠팡/컬리 앱 링크로 연결).
-// 앱이 없거나 실패하면 기존처럼 크롬 탭으로 연다.
-async function openInShoppingApp(url) {
+// 쇼핑몰은 가능하면 설치된 앱으로 연다. 앱 전용 주소(appUrl)가 있으면 그것부터 시도하고,
+// 앱이 없거나 실패하면 웹 주소로, 그것도 안 되면 기존처럼 크롬 탭으로 연다.
+async function openInShoppingApp(url, appUrl) {
   if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("AppLauncher")) {
-    try {
-      const { completed } = await AppLauncher.openUrl({ url });
-      if (completed) return;
-    } catch (e) {}
+    for (const target of [appUrl, url]) {
+      if (!target) continue;
+      try {
+        const { completed } = await AppLauncher.openUrl({ url: target });
+        if (completed) return;
+      } catch (e) {}
+    }
   }
   await openInNewTab(url);
+}
+
+function openCoupangSearch(query) {
+  return openInShoppingApp(getCoupangSearchUrl(query), getCoupangAppSearchUrl(query));
 }
 
 // 쿠팡/컬리 버튼의 색상·라벨을 한곳에 모아둬요. 지금은 로고 없이 임시 텍스트 배지이고,
@@ -2462,7 +2475,8 @@ export default function RecipeKeeper() {
       return;
     }
     const first = items[0].name;
-    openInShoppingApp(merchant === "kurly" ? getKurlySearchUrl(first) : getCoupangSearchUrl(first));
+    if (merchant === "kurly") openInShoppingApp(getKurlySearchUrl(first));
+    else openCoupangSearch(first);
   }
 
   const visibleRecipes = recipes.filter((r) => {
@@ -4421,7 +4435,7 @@ export default function RecipeKeeper() {
                   >
                     {item.name}
                   </span>
-                  <MarketBadge merchant="coupang" onClick={() => openInNewTab(getCoupangSearchUrl(item.name))} />
+                  <MarketBadge merchant="coupang" onClick={() => openCoupangSearch(item.name)} />
                   <MarketBadge merchant="kurly" onClick={() => openInNewTab(getKurlySearchUrl(item.name))} />
                 </div>
               ))}
