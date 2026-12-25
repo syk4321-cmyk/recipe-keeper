@@ -650,9 +650,9 @@ async function showShoppingNotification(items) {
         // 켤 수도 없는 "알람 및 리마인더" 권한 화면을 열어버림
         isExactNotification: false,
         title: `🛒 쿡마크 장보기 (${items.length})`,
-        body: lines.slice(0, 3).join(", ") + (lines.length > 3 ? ` 외 ${lines.length - 3}개` : ""),
-        largeBody: lines.join("\n"),
-        inboxList: lines,
+        // 한 줄에 하나씩(inboxList) 보내면 폰에서 6개까지만 보여서, "/"로 이어 붙여 한 번에 보여줌
+        body: lines.join(" / "),
+        largeBody: lines.join(" / "),
         autoCancel: false, // 알림을 눌러 장바구니로 가도 목록은 그대로 남김 (옆으로 밀어서 닫기)
         actionTypeId: SHOPPING_NOTIF_ACTION_TYPE,
         extra: { target: "shopping" },
