@@ -467,6 +467,12 @@ function RecipePhoto({ src, alt, className, style }) {
   return <img src={resolved} alt={alt} className={className} style={style} />;
 }
 
+// 하단 광고 배너 자리 (2026-12-25 임시 숨김 — 광고 SDK를 붙일 때 true로 바꾸면 다시 보임)
+const SHOW_AD_BANNER = false;
+const AD_BANNER_HEIGHT = 52;
+// 하단 네비(+ 광고 배너) 바로 위에 뜨는 버튼들의 위치
+const FLOATING_BUTTON_BOTTOM = 80 + (SHOW_AD_BANNER ? AD_BANNER_HEIGHT : 0);
+
 const MAX_RECIPES = 150; // 1인당 레시피 저장 한도 (2026-12-24 결정)
 const RECIPE_LIMIT_WARN_AT = 140; // 이 개수부터 남은 개수를 미리 안내
 
@@ -634,6 +640,9 @@ async function showShoppingNotification(items) {
       {
         id: SHOPPING_NOTIF_ID,
         channelId: "shopping",
+        // 바로 띄우는 알림이라 정확한 알람이 필요 없음. 빼면(기본값 true) 플러그인이
+        // 켤 수도 없는 "알람 및 리마인더" 권한 화면을 열어버림
+        isExactNotification: false,
         title: `🛒 쿡마크 장보기 (${items.length})`,
         body: lines.slice(0, 3).join(", ") + (lines.length > 3 ? ` 외 ${lines.length - 3}개` : ""),
         largeBody: lines.join("\n"),
@@ -3372,7 +3381,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- AI 채팅 + 재료 구매하기 플로팅 버튼 (재료 영역 우측 하단, 광고 배너/하단 네비 위) ---------- */}
       {view === "detail" && selectedRecipe && (
-        <div className="fixed left-0 right-0 ck-shell mx-auto pointer-events-none z-10" style={{ bottom: 132 }}>
+        <div className="fixed left-0 right-0 ck-shell mx-auto pointer-events-none z-10" style={{ bottom: FLOATING_BUTTON_BOTTOM }}>
           <div className="flex items-center justify-end gap-2 px-5">
             {selectedRecipe.ingredients && selectedRecipe.ingredients.length > 0 && (
               <MarketBadgeStackButton onClick={openIngredientPurchasePicker} />
@@ -3550,7 +3559,7 @@ export default function RecipeKeeper() {
 
       {/* ---------- AI 채팅 + 재료 구매하기 플로팅 버튼 (장바구니 화면, 레시피 상세와 동일한 스타일) ---------- */}
       {view === "shopping" && (
-        <div className="fixed left-0 right-0 ck-shell mx-auto pointer-events-none z-10" style={{ bottom: 132 }}>
+        <div className="fixed left-0 right-0 ck-shell mx-auto pointer-events-none z-10" style={{ bottom: FLOATING_BUTTON_BOTTOM }}>
           <div className="flex items-center justify-end gap-2 px-5">
             {shoppingList.length > 0 && <MarketBadgeStackButton onClick={openShoppingPurchasePicker} />}
             <CookieAiButton onClick={() => openChatSheet("cart")} ariaLabel="쿠키에게 장바구니 재료로 물어보기" />
@@ -3947,12 +3956,14 @@ export default function RecipeKeeper() {
       {(view === "home" || view === "shopping" || view === "detail" || view === "account" || view === "search") && (
         <div className="fixed bottom-0 left-0 right-0 ck-shell mx-auto">
           {/* 광고 배너 자리 - 추후 네이티브 전환 시 AdMob/카카오 애드핏 SDK로 교체 예정 */}
-          <div
-            className="w-full flex items-center justify-center"
-            style={{ height: 52, backgroundColor: C.raised, borderTop: `1px dashed ${C.line}` }}
-          >
-            <span style={{ fontSize: 11, color: C.muted }}>광고 배너 자리</span>
-          </div>
+          {SHOW_AD_BANNER && (
+            <div
+              className="w-full flex items-center justify-center"
+              style={{ height: AD_BANNER_HEIGHT, backgroundColor: C.raised, borderTop: `1px dashed ${C.line}` }}
+            >
+              <span style={{ fontSize: 11, color: C.muted }}>광고 배너 자리</span>
+            </div>
+          )}
           <div
             className="flex items-center justify-around py-3 px-6"
             style={{ backgroundColor: C.card, borderTop: `1px solid ${C.line}` }}
