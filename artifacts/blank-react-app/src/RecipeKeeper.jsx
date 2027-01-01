@@ -582,8 +582,8 @@ function Chip({ active, children, onClick, style }) {
   );
 }
 
-// 재료명으로 쿠팡/마켓컬리 검색 결과 페이지 URL을 만들어요.
-// 나중에 파트너스 딥링크로 바꿀 때는 이 두 함수만 수정하면 돼요.
+// 재료명으로 쿠팡 검색 결과 페이지 URL을 만들어요. (마켓컬리는 2027-01-02에 일단 뺐어요)
+// 나중에 파트너스 딥링크로 바꿀 때는 아래 쿠팡 함수들만 수정하면 돼요.
 // COUPANG_PARTNERS_ID: 쿠팡 파트너스 가입 시 발급된 ID (AF로 시작), lptag 파라미터로
 // 붙여서 이 링크로 발생한 구매에 수수료가 연결되도록 함.
 const COUPANG_PARTNERS_ID = "AF2277815";
@@ -598,11 +598,7 @@ function getCoupangAppSearchUrl(query) {
   return `coupang://search?q=${encodeURIComponent(query)}&lptag=${COUPANG_PARTNERS_ID}`;
 }
 
-function getKurlySearchUrl(query) {
-  return `https://www.kurly.com/search?sword=${encodeURIComponent(query)}`;
-}
-
-// 안드로이드 앱(Capacitor WebView) 안에서 window.open으로 쿠팡/컬리 같은 외부
+// 안드로이드 앱(Capacitor WebView) 안에서 window.open으로 쿠팡 같은 외부
 // 사이트를 열면, 그 요청이 일반 브라우저가 아니라 인앱 웹뷰에서 온 것으로 보여
 // "사용권한이 없습니다" 같은 접근 차단 페이지가 뜬다. 네이티브 앱에서는
 // @capacitor/browser로 진짜 시스템 브라우저(크롬 커스텀 탭 등)를 띄워 우회하고,
@@ -620,7 +616,7 @@ async function openInNewTab(url) {
 }
 
 // ---- 장보기 목록 알림 ----
-// 구매 시트에서 고른 재료를 알림창에 메모장처럼 띄워두고 쇼핑몰(앱)로 한 번만 넘어가게 한다.
+// 장바구니에서 고른 재료를 알림창에 메모장처럼 띄워두고 쇼핑몰(앱)로 한 번만 넘어가게 한다.
 // 알림 플러그인은 v1.2(versionCode 8) 이후 앱에만 들어 있으므로, 이전 버전 앱(원격 로딩으로
 // 같은 웹 코드를 받음)이나 일반 웹에서는 버튼 자체를 숨긴다.
 const SHOPPING_NOTIF_ID = 4201;
@@ -718,47 +714,17 @@ function openCoupangSearch(query) {
   return openInShoppingApp(getCoupangSearchUrl(query), getCoupangAppSearchUrl(query));
 }
 
-// 쿠팡/컬리 버튼의 색상·라벨을 한곳에 모아둬요. 지금은 로고 없이 임시 텍스트 배지이고,
-// 나중에 공식 로고 이미지로 바꿀 때는 이 컴포넌트 안쪽만 고치면 돼요.
-const MARKET_BADGES = {
-  coupang: { label: "쿠팡", background: "#E5231B" },
-  kurly: { label: "컬리", background: "#7C3AED" },
-};
+const COUPANG_RED = "#E5231B";
 
-function MarketBadge({ merchant, onClick }) {
-  const { label, background } = MARKET_BADGES[merchant];
+// 레시피 상세의 구매 버튼 — 쿠키 채팅 버튼 옆에 떠 있고, 뭐 하는 버튼인지 알 수 있게 글자를 같이 보여줘요.
+function IngredientBuyButton({ onClick }) {
   return (
     <button
       onClick={onClick}
-      className="px-3 py-1.5 rounded-lg text-xs font-bold shrink-0"
-      style={{ backgroundColor: background, color: "#fff" }}
+      className="pointer-events-auto h-11 px-4 rounded-full flex items-center gap-1.5 text-sm font-bold shrink-0"
+      style={{ backgroundColor: C.card, color: C.ember, border: `1px solid ${C.line}`, boxShadow: "0 4px 14px #00000055" }}
     >
-      {label}
-    </button>
-  );
-}
-
-// 재료 구매하기 트리거 버튼 — 쿠팡/컬리 배지 색 원 두 개가 살짝 겹친 아이콘만 담은
-// 원형 버튼으로, 쿠키 채팅 버튼과 같은 크기 체계(56px 이하)를 써서 나란히 배치해도
-// 재료 목록 텍스트를 크게 가리지 않도록 한다.
-function MarketBadgeStackButton({ onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      aria-label="재료 구매하기"
-      className="pointer-events-auto w-10 h-10 rounded-full flex items-center justify-center shrink-0"
-      style={{ backgroundColor: C.card, border: `1px solid ${C.line}`, boxShadow: "0 4px 14px #00000055" }}
-    >
-      <span className="relative shrink-0" style={{ width: 24, height: 18 }}>
-        <span
-          className="absolute rounded-full"
-          style={{ left: 0, top: 0, width: 18, height: 18, backgroundColor: MARKET_BADGES.coupang.background, border: `2px solid ${C.card}` }}
-        />
-        <span
-          className="absolute rounded-full"
-          style={{ left: 8, top: 0, width: 18, height: 18, backgroundColor: MARKET_BADGES.kurly.background, border: `2px solid ${C.card}` }}
-        />
-      </span>
+      <ShoppingCart size={16} /> 재료 구매
     </button>
   );
 }
@@ -855,9 +821,8 @@ export default function RecipeKeeper() {
   const showShareFeatureInfoRef = useRef(false);
   const confirmDeleteCategoryRef = useRef(null);
   const showChatSheetRef = useRef(false);
-  // 구매 시트(쿠팡/컬리)와 레시피 상세의 재료 선택 시트도 같은 방식으로 뒤로가기 체인에 편입
+  // 재료 구매 시트도 같은 방식으로 뒤로가기 체인에 편입
   const showPurchaseSheetRef = useRef(false);
-  const showPurchasePickerSheetRef = useRef(false);
   const showGuestLogoutConfirmRef = useRef(false);
   const showLogoutConfirmRef = useRef(false);
   const showDeleteAccountRef = useRef(false);
@@ -963,12 +928,7 @@ export default function RecipeKeeper() {
       }
       if (showPurchaseSheetRef.current) {
         pushBackGuard();
-        setShowPurchaseSheet(false);
-        return;
-      }
-      if (showPurchasePickerSheetRef.current) {
-        pushBackGuard();
-        setShowPurchasePickerSheet(false);
+        closePurchaseSheet();
         return;
       }
       if (confirmDeleteIdRef.current) {
@@ -1067,10 +1027,19 @@ export default function RecipeKeeper() {
   const [categories, setCategories] = useState(CATEGORIES);
   const [activeCategory, setActiveCategory] = useState("전체");
   const [shoppingList, setShoppingList] = useState([]);
-  // 구매 시트(쿠팡/컬리 배지 목록)에 실제로 표시할 재료 — 장바구니 선택과 레시피 상세
-  // 선택 두 경로 모두 여기에 담아서 같은 시트를 공유해요.
+  // 재료 구매 시트 — 장바구니와 레시피 상세가 같이 써요.
   const [showPurchaseSheet, setShowPurchaseSheet] = useState(false);
-  const [purchaseSheetItems, setPurchaseSheetItems] = useState([]);
+  const [closingPurchaseSheet, setClosingPurchaseSheet] = useState(false);
+  const [purchaseSheetItems, setPurchaseSheetItems] = useState([]); // [{id, name, amount}]
+  // [사러가기]를 눌러 쿠팡에 다녀온 재료 id — 돌아왔을 때 어디까지 봤는지 알 수 있게 (앱을 다시 켜면 초기화)
+  const [purchaseVisitedIds, setPurchaseVisitedIds] = useState([]);
+  const closePurchaseSheet = useCallback(() => {
+    setClosingPurchaseSheet(true);
+    setTimeout(() => {
+      setShowPurchaseSheet(false);
+      setClosingPurchaseSheet(false);
+    }, 260);
+  }, []);
   const [cartAddedFlash, setCartAddedFlash] = useState(false);
   const [shareFlash, setShareFlash] = useState(false);
   const [manualItemName, setManualItemName] = useState("");
@@ -1099,7 +1068,7 @@ export default function RecipeKeeper() {
   }, []);
   showCartAddRef.current = showCartAdd;
   showMergeInfoRef.current = showMergeInfo;
-  // 알림에 띄울 재료로 고른 항목들의 id (앱을 다시 켜면 모두 풀린 상태로 시작)
+  // 알림에 띄우거나 구매할 재료로 고른 항목들의 id (앱을 다시 켜면 모두 풀린 상태로 시작)
   const [notifSelectedIds, setNotifSelectedIds] = useState([]);
   // { text, undo } — undo가 있으면 [되돌리기] 버튼을 보여줘요.
   const [cartToast, setCartToast] = useState(null);
@@ -1531,18 +1500,9 @@ export default function RecipeKeeper() {
   const [newCategoryOpen, setNewCategoryOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [checkedIngredients, setCheckedIngredients] = useState({});
-  // "구매할 재료 고르기" 시트 전용 상태 — 장바구니/레시피 상세 두 경로가 공유한다.
-  // 장바구니 담기(checkedIngredients)나 조리 중 체크와는 완전히 별개.
-  const [purchasePickerItems, setPurchasePickerItems] = useState([]); // [{id, name, amount}]
-  const [purchasePickerSelected, setPurchasePickerSelected] = useState([]);
-  const [showPurchasePickerSheet, setShowPurchasePickerSheet] = useState(false);
-  // 구매 시트가 장바구니에서 열렸는지(cart) 레시피 상세에서 열렸는지(recipe) — 알림 목록은 장바구니에서만
-  const [purchaseSource, setPurchaseSource] = useState("cart");
   // 지금 알림창에 띄워둔 장보기 목록 [{id, name, amount}] (장바구니를 고치면 알림도 같이 갱신)
   const [shoppingNotifItems, setShoppingNotifItems] = useState(() => loadShoppingNotifItems());
   const [shoppingNotifError, setShoppingNotifError] = useState("");
-  // showPurchasePickerSheet가 위쪽 ref 동기화 블록보다 아래에서 선언되므로, 선언 직후에 동기화해요.
-  showPurchasePickerSheetRef.current = showPurchasePickerSheet;
   const [viewServings, setViewServings] = useState(2);
   const [ready, setReady] = useState(false);
   const fileInputRef = useRef(null);
@@ -1645,7 +1605,7 @@ export default function RecipeKeeper() {
         const s = await appStorage.get("shoppingList", false);
         if (s && s.value) {
           const parsed = JSON.parse(s.value);
-          // 체크는 이제 "알림에 띄울 재료 고르기"라서, 예전에 "샀어요"로 체크해 둔 값은 풀어줘요.
+          // 체크는 이제 "알림·구매할 재료 고르기"라서, 예전에 "샀어요"로 체크해 둔 값은 풀어줘요.
           const migrated = parsed.map((item) => ({
             ...item,
             checked: false,
@@ -1717,7 +1677,6 @@ export default function RecipeKeeper() {
     setPendingShare(null);
     // 앱을 쓰던 중에 공유가 들어올 수 있어서, 열려 있던 시트를 먼저 정리해요.
     setShowPurchaseSheet(false);
-    setShowPurchasePickerSheet(false);
     setShowCartAdd(false);
     setShowMergeInfo(false);
     if (showChatSheetRef.current) closeChatSheet();
@@ -1874,7 +1833,6 @@ export default function RecipeKeeper() {
     LocalNotifications.addListener("localNotificationActionPerformed", (event) => {
       if (event?.notification?.id !== SHOPPING_NOTIF_ID) return;
       setShowPurchaseSheet(false);
-      setShowPurchasePickerSheet(false);
       setView("shopping");
     }).then((h) => { handle = h; }).catch(() => {});
     return () => { if (handle) handle.remove(); };
@@ -2570,18 +2528,15 @@ export default function RecipeKeeper() {
 
   const selectedRecipe = recipes.find((r) => r.id === selectedId);
 
-  // "구매할 재료 고르기" 시트를 연다 — 장바구니/레시피 상세 두 경로가 이 한 시트를 공유한다.
-  // items는 [{id, name, amount}] 형태로, 시트를 열 때마다 선택 상태를 새로 초기화한다.
-  function openPurchasePicker(items) {
-    setPurchasePickerItems(items);
-    setPurchasePickerSelected([]);
-    setShowPurchasePickerSheet(true);
+  // 재료 구매 시트를 연다. 다녀온 표시는 시트를 닫았다 열어도 남아 있어요.
+  function openPurchaseSheet(items) {
+    setPurchaseSheetItems(items);
+    setShowPurchaseSheet(true);
   }
 
-  function openIngredientPurchasePicker() {
+  function openIngredientPurchase() {
     if (!selectedRecipe) return;
-    setPurchaseSource("recipe");
-    openPurchasePicker(
+    openPurchaseSheet(
       selectedRecipe.ingredients.map((ing) => ({
         id: ing.id,
         name: ing.name,
@@ -2590,23 +2545,15 @@ export default function RecipeKeeper() {
     );
   }
 
-  function openShoppingPurchasePicker() {
-    setPurchaseSource("cart");
-    openPurchasePicker(shoppingList.map((item) => ({ id: item.id, name: item.name, amount: item.amount })));
+  // 장바구니에서 체크한 재료가 있으면 그것만, 없으면 전부.
+  function openCartPurchase() {
+    const selected = shoppingList.filter((i) => notifSelectedIds.includes(i.id));
+    openPurchaseSheet((selected.length ? selected : shoppingList).map((i) => ({ id: i.id, name: i.name, amount: i.amount })));
   }
 
-  // 고른 재료로 공용 구매 시트(쿠팡/컬리 배지 목록)를 연다. 재료 고르기 시트는 일부러
-  // 닫지 않고 그 아래 그대로 열어둔다 — 구매 시트가 뒤로가기 우선순위 체인에서
-  // 재료 고르기 시트보다 먼저 걸리므로(showPurchaseSheetRef가 showPurchasePickerSheetRef
-  // 보다 앞), 뒤로가기를 누르면 구매 시트만 닫히고 재료 고르기 시트로 돌아간다.
-  function confirmPurchasePickerSelection() {
-    setPurchaseSheetItems(
-      purchasePickerItems
-        .filter((item) => purchasePickerSelected.includes(item.id))
-        .map((item) => ({ id: item.id, name: item.name, amount: item.amount }))
-    );
-    setShoppingNotifError("");
-    setShowPurchaseSheet(true);
+  function goBuyOnCoupang(item) {
+    setPurchaseVisitedIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
+    openCoupangSearch(item.name);
   }
 
   // 알림 권한 확인 → 알림창에 목록 고정. 성공하면 true.
@@ -2628,16 +2575,6 @@ export default function RecipeKeeper() {
       setShoppingNotifError("알림을 띄우지 못했어요. 잠시 후 다시 시도해 주세요.");
       return false;
     }
-  }
-
-  // 구매 시트의 "알림에 띄우고 쿠팡/컬리로" — 알림에 고정한 뒤 첫 재료 검색을 쇼핑몰 앱으로 연다.
-  async function startShoppingNotif(merchant) {
-    const items = purchaseSheetItems;
-    if (!items.length) return;
-    if (!(await pinShoppingNotif(items))) return;
-    const first = items[0].name;
-    if (merchant === "kurly") openInShoppingApp(getKurlySearchUrl(first));
-    else openCoupangSearch(first);
   }
 
   const visibleRecipes = recipes.filter((r) => {
@@ -3559,7 +3496,7 @@ export default function RecipeKeeper() {
         <div className="fixed left-0 right-0 ck-shell mx-auto pointer-events-none z-10" style={{ bottom: FLOATING_BUTTON_BOTTOM }}>
           <div className="flex items-center justify-end gap-2 px-5">
             {selectedRecipe.ingredients && selectedRecipe.ingredients.length > 0 && (
-              <MarketBadgeStackButton onClick={openIngredientPurchasePicker} />
+              <IngredientBuyButton onClick={openIngredientPurchase} />
             )}
             <CookieAiButton onClick={() => openChatSheet("recipe")} ariaLabel="쿠키에게 물어보기" />
           </div>
@@ -3702,27 +3639,33 @@ export default function RecipeKeeper() {
                   </button>
                 </div>
                 {canUseShoppingNotif() && (
-                  <div className="mb-3">
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={pinCartToNotif}
-                        className="flex-1 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5"
-                        style={{ backgroundColor: C.ember, color: "#FFFFFF" }}
-                      >
-                        <Bell size={16} />
-                        {notifSelectedCount > 0
-                          ? `선택한 ${notifSelectedCount}개 알림에 띄우기`
-                          : `모두 알림에 띄우기 (${shoppingList.length})`}
-                      </button>
-                      {notifSelectedCount > 0 && (
-                        <button onClick={() => setNotifSelectedIds([])} className="px-2 py-3 text-sm shrink-0" style={{ color: C.muted, fontWeight: 700 }}>
-                          선택 해제
-                        </button>
-                      )}
-                    </div>
-                    {shoppingNotifError && (
-                      <p style={{ color: "#C0392B", fontSize: 12, marginTop: 6, lineHeight: 1.5 }}>{shoppingNotifError}</p>
-                    )}
+                  <button
+                    onClick={pinCartToNotif}
+                    className="w-full mb-2 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5"
+                    style={{ backgroundColor: C.emberSoft, color: C.ember }}
+                  >
+                    <Bell size={16} />
+                    {notifSelectedCount > 0
+                      ? `선택한 ${notifSelectedCount}개 알림에 띄우기`
+                      : `모두 알림에 띄우기 (${shoppingList.length})`}
+                  </button>
+                )}
+                {shoppingNotifError && (
+                  <p style={{ color: "#C0392B", fontSize: 12, marginBottom: 8, lineHeight: 1.5 }}>{shoppingNotifError}</p>
+                )}
+                <button
+                  onClick={openCartPurchase}
+                  className="w-full mb-3 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5"
+                  style={{ backgroundColor: C.ember, color: "#FFFFFF" }}
+                >
+                  <ShoppingCart size={16} />
+                  {notifSelectedCount > 0 ? `선택한 ${notifSelectedCount}개 구매하기` : "재료 구매하기"}
+                </button>
+                {notifSelectedCount > 0 && (
+                  <div className="flex justify-end">
+                    <button onClick={() => setNotifSelectedIds([])} className="px-2 pb-2 text-sm" style={{ color: C.muted, fontWeight: 700 }}>
+                      선택 해제
+                    </button>
                   </div>
                 )}
                 <div className="rounded-xl p-3" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
@@ -3732,17 +3675,15 @@ export default function RecipeKeeper() {
                       className="flex items-center gap-2 py-2"
                       style={{ borderBottom: `1px dashed ${C.line}` }}
                     >
-                      {canUseShoppingNotif() && (
-                        <input
-                          type="checkbox"
-                          aria-label={`${item.name} 알림에 띄울 재료로 선택`}
-                          style={{ accentColor: C.ember }}
-                          checked={notifSelectedIds.includes(item.id)}
-                          onChange={(e) =>
-                            setNotifSelectedIds((prev) => (e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id)))
-                          }
-                        />
-                      )}
+                      <input
+                        type="checkbox"
+                        aria-label={`${item.name} 선택`}
+                        style={{ accentColor: C.ember }}
+                        checked={notifSelectedIds.includes(item.id)}
+                        onChange={(e) =>
+                          setNotifSelectedIds((prev) => (e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id)))
+                        }
+                      />
                       <div className="flex-1 min-w-0">
                         <ReceiptRow name={item.name} amount={item.amount} />
                         <span style={{ color: C.muted, fontSize: 13 }}>{(item.recipeTitles || []).join(", ")}</span>
@@ -3870,11 +3811,10 @@ export default function RecipeKeeper() {
         </div>
       )}
 
-      {/* ---------- AI 채팅 + 재료 구매하기 플로팅 버튼 (장바구니 화면, 레시피 상세와 동일한 스타일) ---------- */}
+      {/* ---------- AI 채팅 플로팅 버튼 (장바구니 화면) ---------- */}
       {view === "shopping" && (
         <div className="fixed left-0 right-0 ck-shell mx-auto pointer-events-none z-10" style={{ bottom: FLOATING_BUTTON_BOTTOM }}>
           <div className="flex items-center justify-end gap-2 px-5">
-            {shoppingList.length > 0 && <MarketBadgeStackButton onClick={openShoppingPurchasePicker} />}
             <CookieAiButton onClick={() => openChatSheet("cart")} ariaLabel="쿠키에게 장바구니 재료로 물어보기" />
           </div>
         </div>
@@ -4595,143 +4535,51 @@ export default function RecipeKeeper() {
         </div>
       )}
 
-      {/* ---------- "구매할 재료 고르기" 선택 시트 (장바구니/레시피 상세 공용) ---------- */}
-      {showPurchasePickerSheet && (
+      {/* ---------- 재료 구매 시트 (쿠팡 검색 연결, 장바구니/레시피 상세 공용) ---------- */}
+      {(showPurchaseSheet || closingPurchaseSheet) && (
         <div
-          className="fixed inset-0 flex items-end justify-center ck-backdrop z-20"
+          className={`${closingPurchaseSheet ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-20`}
           style={{ backgroundColor: "#00000099" }}
-          onClick={() => setShowPurchasePickerSheet(false)}
+          onClick={closePurchaseSheet}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full rounded-t-3xl p-5 flex flex-col"
-            style={{ backgroundColor: C.ink, border: `1px solid ${C.line}`, maxHeight: "80vh" }}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>
-                구매할 재료 고르기
-              </h3>
-              <button onClick={() => setShowPurchasePickerSheet(false)}><X size={22} color={C.muted} /></button>
-            </div>
-
-            <label className="flex items-center gap-2 py-2 mb-1 cursor-pointer" style={{ borderBottom: `1px solid ${C.line}` }}>
-              <input
-                type="checkbox"
-                checked={purchasePickerItems.length > 0 && purchasePickerSelected.length === purchasePickerItems.length}
-                onChange={(e) =>
-                  setPurchasePickerSelected(e.target.checked ? purchasePickerItems.map((item) => item.id) : [])
-                }
-              />
-              <span style={{ color: C.paper, fontWeight: 700 }}>전부 고르기</span>
-            </label>
-
-            <div className="flex-1 overflow-y-auto min-h-0">
-              {purchasePickerItems.map((item) => (
-                <label
-                  key={item.id}
-                  className="flex items-center gap-2 py-1.5 cursor-pointer"
-                  style={{ borderBottom: `1px dashed ${C.line}` }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={purchasePickerSelected.includes(item.id)}
-                    onChange={() =>
-                      setPurchasePickerSelected((prev) =>
-                        prev.includes(item.id) ? prev.filter((id) => id !== item.id) : [...prev, item.id]
-                      )
-                    }
-                  />
-                  <div className="flex-1 min-w-0">
-                    <ReceiptRow name={item.name} amount={item.amount} />
-                  </div>
-                </label>
-              ))}
-            </div>
-
-            <button
-              onClick={confirmPurchasePickerSelection}
-              disabled={purchasePickerSelected.length === 0}
-              className="mt-3 w-full py-3.5 rounded-xl font-bold flex items-center justify-center gap-2 shrink-0"
-              style={{
-                backgroundColor: C.ember,
-                color: C.ink,
-                opacity: purchasePickerSelected.length === 0 ? 0.5 : 1,
-              }}
-            >
-              <ShoppingCart size={18} /> 선택한 {purchasePickerSelected.length}개 재료 구매하기
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ---------- 선택한 재료 구매 시트 (쿠팡/컬리 검색 연결) ---------- */}
-      {showPurchaseSheet && (
-        <div
-          className="fixed inset-0 flex items-end justify-center ck-backdrop z-20"
-          style={{ backgroundColor: "#00000099" }}
-          onClick={() => setShowPurchaseSheet(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full rounded-t-3xl p-5 flex flex-col"
-            style={{ backgroundColor: C.ink, border: `1px solid ${C.line}`, maxHeight: "70vh" }}
+            className={`${closingPurchaseSheet ? "sheet-content-out" : "sheet-content"} w-full rounded-t-3xl p-5 flex flex-col`}
+            style={{ backgroundColor: C.ink, border: `1px solid ${C.line}`, maxHeight: "90vh" }}
           >
             <div className="flex items-center justify-between mb-1">
-              <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>
-                선택한 재료 구매하기
-              </h3>
-              <button onClick={() => setShowPurchaseSheet(false)}><X size={22} color={C.muted} /></button>
+              <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>재료 구매</h3>
+              <button onClick={closePurchaseSheet} aria-label="닫기"><X size={22} color={C.muted} /></button>
             </div>
-            <p style={{ color: C.muted, fontSize: 12, marginBottom: 4 }}>
-              쿠팡 또는 컬리에서 재료명으로 검색 결과를 열어드려요. 가격·재고는 각 쇼핑몰에서 확인해주세요.
-            </p>
-            <p style={{ color: C.muted, fontSize: 10, marginBottom: 12, opacity: 0.8 }}>
+            <p style={{ color: C.muted, fontSize: 13, marginBottom: 8 }}>누르면 쿠팡에서 그 재료를 검색해 드려요.</p>
+            <div className="flex-1 overflow-y-auto min-h-0">
+              {purchaseSheetItems.map((item) => {
+                const visited = purchaseVisitedIds.includes(item.id);
+                return (
+                  <div key={item.id} className="flex items-center gap-3 py-2.5" style={{ borderBottom: `1px dashed ${C.line}` }}>
+                    <div className="flex-1 min-w-0">
+                      <div style={{ color: C.paper, fontFamily: "'Gowun Dodum', sans-serif" }}>{item.name}</div>
+                      {item.amount && <div style={{ color: C.muted, fontSize: 13 }}>{item.amount}</div>}
+                    </div>
+                    <button
+                      onClick={() => goBuyOnCoupang(item)}
+                      aria-label={visited ? `${item.name} 다녀옴, 쿠팡에서 다시 보기` : `${item.name} 쿠팡에서 사러가기`}
+                      className="h-10 rounded-xl text-sm font-bold shrink-0 flex items-center justify-center gap-1"
+                      style={{
+                        width: 92,
+                        backgroundColor: visited ? C.raised : COUPANG_RED,
+                        color: visited ? C.muted : "#FFFFFF",
+                      }}
+                    >
+                      {visited ? <><Check size={14} /> 다녀옴</> : "사러가기"}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="shrink-0" style={{ color: C.muted, fontSize: 12, marginTop: 12, lineHeight: 1.5 }}>
               이 화면은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.
             </p>
-            {purchaseSource === "cart" && canUseShoppingNotif() && purchaseSheetItems.length > 0 && (
-              <div className="mb-3">
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => startShoppingNotif("coupang")}
-                    className="flex-1 py-3 rounded-xl font-bold text-sm"
-                    style={{ backgroundColor: MARKET_BADGES.coupang.background, color: "#FFFFFF" }}
-                  >
-                    알림에 띄우고 쿠팡으로
-                  </button>
-                  <button
-                    onClick={() => startShoppingNotif("kurly")}
-                    className="flex-1 py-3 rounded-xl font-bold text-sm"
-                    style={{ backgroundColor: MARKET_BADGES.kurly.background, color: "#FFFFFF" }}
-                  >
-                    알림에 띄우고 컬리로
-                  </button>
-                </div>
-                <p style={{ color: C.muted, fontSize: 11, marginTop: 6, lineHeight: 1.5 }}>
-                  고른 재료가 알림창에 목록으로 떠요. 쇼핑몰에서 화면 위를 쓸어내려 보면서 담으세요.
-                </p>
-                {shoppingNotifError && (
-                  <p style={{ color: "#C0392B", fontSize: 12, marginTop: 6, lineHeight: 1.5 }}>{shoppingNotifError}</p>
-                )}
-              </div>
-            )}
-            <div className="flex-1 overflow-y-auto flex flex-col gap-2 min-h-0">
-              {purchaseSheetItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center gap-2 p-3 rounded-xl"
-                  style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}
-                >
-                  <span
-                    className="flex-1 min-w-0 truncate"
-                    style={{ color: C.paper, fontFamily: "'Gowun Dodum', sans-serif" }}
-                  >
-                    {item.name}
-                  </span>
-                  <MarketBadge merchant="coupang" onClick={() => openCoupangSearch(item.name)} />
-                  <MarketBadge merchant="kurly" onClick={() => openInNewTab(getKurlySearchUrl(item.name))} />
-                </div>
-              ))}
-            </div>
           </div>
         </div>
       )}
