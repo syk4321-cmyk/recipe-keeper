@@ -4544,8 +4544,8 @@ export default function RecipeKeeper() {
             </div>
             {/* 수수료 고지는 목록보다 먼저, 본문보다 눈에 띄게 (쿠팡 파트너스·공정위 안내) */}
             <p
-              className="shrink-0 rounded-xl px-3 py-2.5 mt-1 mb-2"
-              style={{ backgroundColor: C.card, color: C.paper, fontSize: 15, fontWeight: 700, lineHeight: 1.5 }}
+              className="shrink-0 rounded-lg px-2.5 py-1.5 mt-1 mb-2"
+              style={{ backgroundColor: C.card, color: C.paper, fontSize: 12, lineHeight: 1.45, wordBreak: "keep-all" }}
             >
               이 화면은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.
             </p>
