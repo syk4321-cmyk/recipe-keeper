@@ -4,7 +4,7 @@ import {
   Loader2, Trash2, Search, FolderPlus, PencilLine, GripVertical,
   List, LayoutGrid, Settings2, ChefHat, Play, Pause, RotateCcw, ChevronRight,
   Lightbulb, ArrowBigUp, Flame, Sparkles, LogOut, Home, User, Share2, Link2, ArrowLeftRight,
-  Mail, FileText, ShieldCheck, Send,
+  Mail, FileText, ShieldCheck, Send, Info, Bell,
 } from "lucide-react";
 import {
   onAuthStateChanged,
@@ -861,6 +861,8 @@ export default function RecipeKeeper() {
   const showGuestLogoutConfirmRef = useRef(false);
   const showLogoutConfirmRef = useRef(false);
   const showDeleteAccountRef = useRef(false);
+  const showCartAddRef = useRef(false);
+  const showMergeInfoRef = useRef(false);
   // 로그인 직후 레시피를 서버에서 불러오다 실패했을 때, 그 직후에 자동으로
   // 실행되는 "저장" 이펙트가 빈 목록을 그대로 서버에 덮어쓰지 않도록 막는 플래그
   const skipNextRecipesSaveRef = useRef(false);
@@ -947,6 +949,16 @@ export default function RecipeKeeper() {
       if (showChatSheetRef.current) {
         pushBackGuard();
         closeChatSheet();
+        return;
+      }
+      if (showCartAddRef.current) {
+        pushBackGuard();
+        closeCartAdd();
+        return;
+      }
+      if (showMergeInfoRef.current) {
+        pushBackGuard();
+        closeMergeInfo();
         return;
       }
       if (showPurchaseSheetRef.current) {
@@ -1063,6 +1075,42 @@ export default function RecipeKeeper() {
   const [shareFlash, setShareFlash] = useState(false);
   const [manualItemName, setManualItemName] = useState("");
   const [manualItemAmount, setManualItemAmount] = useState("");
+  // ---- 장바구니: 재료 추가 시트 / 자동정리 설명 시트 / 아래쪽 안내(되돌리기) ----
+  const [showCartAdd, setShowCartAdd] = useState(false);
+  const [closingCartAdd, setClosingCartAdd] = useState(false);
+  const [cartAddedName, setCartAddedName] = useState("");
+  const cartAddInputRef = useRef(null);
+  const closeCartAdd = useCallback(() => {
+    setClosingCartAdd(true);
+    setTimeout(() => {
+      setShowCartAdd(false);
+      setClosingCartAdd(false);
+      setCartAddedName("");
+    }, 260);
+  }, []);
+  const [showMergeInfo, setShowMergeInfo] = useState(false);
+  const [closingMergeInfo, setClosingMergeInfo] = useState(false);
+  const closeMergeInfo = useCallback(() => {
+    setClosingMergeInfo(true);
+    setTimeout(() => {
+      setShowMergeInfo(false);
+      setClosingMergeInfo(false);
+    }, 260);
+  }, []);
+  showCartAddRef.current = showCartAdd;
+  showMergeInfoRef.current = showMergeInfo;
+  // 알림에 띄울 재료로 고른 항목들의 id (앱을 다시 켜면 모두 풀린 상태로 시작)
+  const [notifSelectedIds, setNotifSelectedIds] = useState([]);
+  // { text, undo } — undo가 있으면 [되돌리기] 버튼을 보여줘요.
+  const [cartToast, setCartToast] = useState(null);
+  const [cartToastVisible, setCartToastVisible] = useState(false);
+  const cartToastTimerRef = useRef(null);
+  function showCartToast(toast, ms) {
+    clearTimeout(cartToastTimerRef.current);
+    setCartToast(toast);
+    setCartToastVisible(true);
+    cartToastTimerRef.current = setTimeout(() => setCartToastVisible(false), ms);
+  }
 
   const [selectedId, setSelectedId] = useState(null);
   const [draft, setDraft] = useState(null);
@@ -1597,9 +1645,12 @@ export default function RecipeKeeper() {
         const s = await appStorage.get("shoppingList", false);
         if (s && s.value) {
           const parsed = JSON.parse(s.value);
-          const migrated = parsed.map((item) =>
-            item.recipeTitles ? item : { ...item, recipeTitles: item.recipeTitle ? [item.recipeTitle] : [] }
-          );
+          // 체크는 이제 "알림에 띄울 재료 고르기"라서, 예전에 "샀어요"로 체크해 둔 값은 풀어줘요.
+          const migrated = parsed.map((item) => ({
+            ...item,
+            checked: false,
+            recipeTitles: item.recipeTitles || (item.recipeTitle ? [item.recipeTitle] : []),
+          }));
           setShoppingList(migrated);
         }
       } catch (e) {}
@@ -1667,6 +1718,8 @@ export default function RecipeKeeper() {
     // 앱을 쓰던 중에 공유가 들어올 수 있어서, 열려 있던 시트를 먼저 정리해요.
     setShowPurchaseSheet(false);
     setShowPurchasePickerSheet(false);
+    setShowCartAdd(false);
+    setShowMergeInfo(false);
     if (showChatSheetRef.current) closeChatSheet();
     if (showFolderManageRef.current) closeFolderManage();
     if (showCategoryManageRef.current) closeCategoryManage();
@@ -1827,14 +1880,14 @@ export default function RecipeKeeper() {
     return () => { if (handle) handle.remove(); };
   }, []);
 
-  // 장바구니를 고치면 알림 목록도 같이 갱신: 지웠거나 체크한 재료는 빼고, 이름·양 변경은 반영.
+  // 장바구니를 고치면 알림 목록도 같이 갱신: 지운 재료는 빼고, 이름·양 변경은 반영.
   // 사용자가 알림을 이미 밀어서 닫았다면 다시 띄우지 않고 추적만 멈춘다.
   useEffect(() => {
     if (!ready || !shoppingNotifItems || !shoppingNotifItems.length || !canUseShoppingNotif()) return;
     const byId = new Map(shoppingList.map((i) => [i.id, i]));
     const next = shoppingNotifItems
       .map((item) => byId.get(item.id))
-      .filter((i) => i && !i.checked)
+      .filter(Boolean)
       .map((i) => ({ id: i.id, name: i.name, amount: i.amount }));
     const same =
       next.length === shoppingNotifItems.length &&
@@ -2449,6 +2502,46 @@ export default function RecipeKeeper() {
     ]);
     setManualItemName("");
     setManualItemAmount("");
+    setCartAddedName(name);
+    if (cartAddInputRef.current) cartAddInputRef.current.focus(); // 이어서 여러 개 넣을 수 있게
+  }
+
+  // X로 지우기 — 잘못 눌렀을 때 몇 초 안에 되돌릴 수 있어요.
+  function removeShoppingItem(item) {
+    const index = shoppingList.findIndex((i) => i.id === item.id);
+    if (index < 0) return;
+    const wasSelected = notifSelectedIds.includes(item.id);
+    const prevNotifItems = (shoppingNotifItems || []).some((n) => n.id === item.id) ? shoppingNotifItems : null;
+    setShoppingList((prev) => prev.filter((i) => i.id !== item.id));
+    setNotifSelectedIds((prev) => prev.filter((id) => id !== item.id));
+    showCartToast({ text: `${item.name} 지웠어요`, undo: { item, index, wasSelected, prevNotifItems } }, 5000);
+  }
+  function undoRemoveShoppingItem() {
+    const undo = cartToast && cartToast.undo;
+    if (!undo) return;
+    clearTimeout(cartToastTimerRef.current);
+    setCartToastVisible(false);
+    setShoppingList((prev) => {
+      if (prev.some((i) => i.id === undo.item.id)) return prev;
+      const next = [...prev];
+      next.splice(Math.min(undo.index, next.length), 0, undo.item);
+      return next;
+    });
+    if (undo.wasSelected) setNotifSelectedIds((prev) => [...prev, undo.item.id]);
+    // 알림에 있던 재료였고 알림이 아직 떠 있으면 알림에도 다시 넣어요.
+    if (undo.prevNotifItems && shoppingNotifItems) {
+      const keep = new Set([...shoppingNotifItems.map((n) => n.id), undo.item.id]);
+      pinShoppingNotif(undo.prevNotifItems.filter((n) => keep.has(n.id)));
+    }
+  }
+
+  // 장바구니의 "알림에 띄우기" — 고른 재료가 있으면 그것만, 없으면 전부.
+  async function pinCartToNotif() {
+    const selected = shoppingList.filter((i) => notifSelectedIds.includes(i.id));
+    const items = (selected.length ? selected : shoppingList).map((i) => ({ id: i.id, name: i.name, amount: i.amount }));
+    if (!items.length) return;
+    const ok = await pinShoppingNotif(items);
+    if (ok) showCartToast({ text: `알림창에 ${items.length}개를 띄웠어요` }, 2500);
   }
 
   // 같은 이름(공백 무시, 대소문자 무시)의 항목을 하나로 합쳐요.
@@ -2472,6 +2565,8 @@ export default function RecipeKeeper() {
       return merged;
     });
   }
+
+  const notifSelectedCount = shoppingList.filter((i) => notifSelectedIds.includes(i.id)).length;
 
   const selectedRecipe = recipes.find((r) => r.id === selectedId);
 
@@ -2514,27 +2609,32 @@ export default function RecipeKeeper() {
     setShowPurchaseSheet(true);
   }
 
-  // 구매 시트의 "알림에 띄우고 쿠팡/컬리로" — 알림 권한 확인 → 알림창에 목록 고정 →
-  // 첫 재료 검색을 쇼핑몰 앱으로 연다 (쿠팡은 파트너스 링크라 이후 24시간 구매가 실적에 포함).
-  async function startShoppingNotif(merchant) {
-    const items = purchaseSheetItems;
-    if (!items.length) return;
+  // 알림 권한 확인 → 알림창에 목록 고정. 성공하면 true.
+  async function pinShoppingNotif(items) {
     setShoppingNotifError("");
     try {
       let perm = await LocalNotifications.checkPermissions();
       if (perm.display !== "granted") perm = await LocalNotifications.requestPermissions();
       if (perm.display !== "granted") {
         setShoppingNotifError("알림 권한이 꺼져 있어요. 휴대폰 설정 > 애플리케이션 > 쿡마크 > 알림에서 켜 주세요.");
-        return;
+        return false;
       }
       await ensureShoppingNotifSetup();
       await showShoppingNotification(items);
       setShoppingNotifItems(items);
       saveShoppingNotifItems(items);
+      return true;
     } catch (e) {
       setShoppingNotifError("알림을 띄우지 못했어요. 잠시 후 다시 시도해 주세요.");
-      return;
+      return false;
     }
+  }
+
+  // 구매 시트의 "알림에 띄우고 쿠팡/컬리로" — 알림에 고정한 뒤 첫 재료 검색을 쇼핑몰 앱으로 연다.
+  async function startShoppingNotif(merchant) {
+    const items = purchaseSheetItems;
+    if (!items.length) return;
+    if (!(await pinShoppingNotif(items))) return;
     const first = items[0].name;
     if (merchant === "kurly") openInShoppingApp(getKurlySearchUrl(first));
     else openCoupangSearch(first);
@@ -3568,7 +3668,7 @@ export default function RecipeKeeper() {
                 <div style={{ fontSize: 36 }}>🧺</div>
                 <p className="mt-3 text-sm">레시피에서 재료를 담으면 여기에 모여요.</p>
                 <button
-                  onClick={() => setView("cartEdit")}
+                  onClick={() => setShowCartAdd(true)}
                   className="mt-4 px-4 py-2 rounded-xl text-sm inline-flex items-center gap-1"
                   style={{ backgroundColor: C.emberSoft, color: C.ember, fontWeight: 700 }}
                 >
@@ -3578,24 +3678,53 @@ export default function RecipeKeeper() {
             ) : (
               <>
                 <div className="flex items-center gap-2 mb-2">
-                  <button
-                    onClick={mergeDuplicateShoppingItems}
-                    className="px-3 py-1.5 rounded-xl text-sm"
-                    style={{ backgroundColor: C.emberSoft, color: C.ember, fontWeight: 700 }}
-                  >
-                    자동정리
-                  </button>
+                  <div className="flex items-stretch rounded-xl overflow-hidden" style={{ backgroundColor: C.emberSoft, color: C.ember }}>
+                    <button onClick={mergeDuplicateShoppingItems} className="pl-3 pr-1 py-2 text-sm" style={{ fontWeight: 700 }}>
+                      자동정리
+                    </button>
+                    <button onClick={() => setShowMergeInfo(true)} aria-label="자동정리 설명 보기" className="pl-1 pr-3 flex items-center">
+                      <Info size={16} />
+                    </button>
+                  </div>
                   <button
                     onClick={() => setView("cartEdit")}
-                    className="px-3 py-1.5 rounded-xl text-sm"
+                    className="px-3 py-2 rounded-xl text-sm"
                     style={{ backgroundColor: C.raised, color: C.muted, fontWeight: 700 }}
                   >
-                    담은 항목 정리
+                    장바구니수정
+                  </button>
+                  <button
+                    onClick={() => setShowCartAdd(true)}
+                    className="px-3 py-2 rounded-xl text-sm flex items-center gap-0.5"
+                    style={{ backgroundColor: C.raised, color: C.muted, fontWeight: 700 }}
+                  >
+                    재료<Plus size={14} strokeWidth={3} />
                   </button>
                 </div>
-                <p style={{ color: C.muted, fontSize: 12, marginBottom: 8 }}>
-                  이름이 같은 재료는 "자동정리"로 합쳐져요. 이름 수정이나 삭제는 "담은 항목 정리"에서 할 수 있어요.
-                </p>
+                {canUseShoppingNotif() && (
+                  <div className="mb-3">
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={pinCartToNotif}
+                        className="flex-1 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5"
+                        style={{ backgroundColor: C.ember, color: "#FFFFFF" }}
+                      >
+                        <Bell size={16} />
+                        {notifSelectedCount > 0
+                          ? `선택한 ${notifSelectedCount}개 알림에 띄우기`
+                          : `모두 알림에 띄우기 (${shoppingList.length})`}
+                      </button>
+                      {notifSelectedCount > 0 && (
+                        <button onClick={() => setNotifSelectedIds([])} className="px-2 py-3 text-sm shrink-0" style={{ color: C.muted, fontWeight: 700 }}>
+                          선택 해제
+                        </button>
+                      )}
+                    </div>
+                    {shoppingNotifError && (
+                      <p style={{ color: "#C0392B", fontSize: 12, marginTop: 6, lineHeight: 1.5 }}>{shoppingNotifError}</p>
+                    )}
+                  </div>
+                )}
                 <div className="rounded-xl p-3" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
                   {shoppingList.map((item) => (
                     <div
@@ -3603,22 +3732,24 @@ export default function RecipeKeeper() {
                       className="flex items-center gap-2 py-2"
                       style={{ borderBottom: `1px dashed ${C.line}` }}
                     >
-                      <input
-                        type="checkbox"
-                        aria-label="구매 완료 체크"
-                        checked={item.checked}
-                        onChange={(e) =>
-                          setShoppingList((prev) => prev.map((i) => (i.id === item.id ? { ...i, checked: e.target.checked } : i)))
-                        }
-                      />
+                      {canUseShoppingNotif() && (
+                        <input
+                          type="checkbox"
+                          aria-label={`${item.name} 알림에 띄울 재료로 선택`}
+                          style={{ accentColor: C.ember }}
+                          checked={notifSelectedIds.includes(item.id)}
+                          onChange={(e) =>
+                            setNotifSelectedIds((prev) => (e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id)))
+                          }
+                        />
+                      )}
                       <div className="flex-1 min-w-0">
-                        <div style={{ textDecoration: item.checked ? "line-through" : "none", opacity: item.checked ? 0.5 : 1 }}>
-                          <ReceiptRow name={item.name} amount={item.amount} />
-                        </div>
+                        <ReceiptRow name={item.name} amount={item.amount} />
                         <span style={{ color: C.muted, fontSize: 13 }}>{(item.recipeTitles || []).join(", ")}</span>
                       </div>
                       <button
-                        onClick={() => setShoppingList((prev) => prev.filter((i) => i.id !== item.id))}
+                        onClick={() => removeShoppingItem(item)}
+                        aria-label={`${item.name} 지우기`}
                         style={{ color: C.muted }}
                       >
                         <X size={16} />
@@ -3629,6 +3760,113 @@ export default function RecipeKeeper() {
               </>
             )}
           </div>
+        </div>
+      )}
+
+      {/* ---------- 장바구니: 재료 추가 시트 ---------- */}
+      {(showCartAdd || closingCartAdd) && (
+        <div
+          className={`${closingCartAdd ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-20`}
+          style={{ backgroundColor: "#00000099" }}
+          onClick={closeCartAdd}
+        >
+          <div
+            className={`${closingCartAdd ? "sheet-content-out" : "sheet-content"} w-full rounded-t-3xl p-5`}
+            style={{ backgroundColor: C.ink, border: `1px solid ${C.line}` }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>재료 추가</h3>
+              <button onClick={closeCartAdd} aria-label="닫기"><X size={22} color={C.muted} /></button>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                ref={cartAddInputRef}
+                autoFocus
+                value={manualItemName}
+                onChange={(e) => setManualItemName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && addManualCartItem()}
+                placeholder="재료 이름"
+                aria-label="재료 이름"
+                className="px-3 py-3 rounded-xl flex-1 min-w-0"
+                style={{ backgroundColor: C.card, color: C.paper, border: `1px solid ${C.line}` }}
+              />
+              <input
+                value={manualItemAmount}
+                onChange={(e) => setManualItemAmount(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && addManualCartItem()}
+                placeholder="수량"
+                aria-label="수량"
+                className="px-3 py-3 rounded-xl w-24 shrink-0"
+                style={{ backgroundColor: C.card, color: C.paper, border: `1px solid ${C.line}` }}
+              />
+            </div>
+            <p aria-live="polite" style={{ color: C.scallion, fontSize: 13, minHeight: 20, marginTop: 8 }}>
+              {cartAddedName ? `${cartAddedName} 담았어요. 이어서 더 넣을 수 있어요.` : ""}
+            </p>
+            <button
+              onClick={addManualCartItem}
+              disabled={!manualItemName.trim()}
+              className="w-full mt-2 py-3.5 rounded-xl font-bold"
+              style={{ backgroundColor: C.ember, color: "#FFFFFF", opacity: manualItemName.trim() ? 1 : 0.5 }}
+            >
+              장바구니에 담기
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- 장바구니: 자동정리 설명 시트 ---------- */}
+      {(showMergeInfo || closingMergeInfo) && (
+        <div
+          className={`${closingMergeInfo ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-20`}
+          style={{ backgroundColor: "#00000099" }}
+          onClick={closeMergeInfo}
+        >
+          <div
+            className={`${closingMergeInfo ? "sheet-content-out" : "sheet-content"} w-full rounded-t-3xl p-5`}
+            style={{ backgroundColor: C.ink, border: `1px solid ${C.line}` }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>자동정리란?</h3>
+            <p style={{ color: C.muted, fontSize: 15, marginTop: 8, lineHeight: 1.6 }}>
+              여러 레시피에서 담은 같은 재료를 한 줄로 합쳐요.
+            </p>
+            <div className="rounded-xl px-3 py-2 mt-3" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
+              <ReceiptRow name="양파 1개, 양파 2개" amount="→ 3개" />
+              <ReceiptRow name="대파 1대, 대파 50g" amount="→ 1대 + 50g" />
+            </div>
+            <p style={{ color: C.muted, fontSize: 13, marginTop: 8, lineHeight: 1.6 }}>
+              이름이 똑같을 때만 합쳐지고, 단위가 다르면 나란히 적어요.
+            </p>
+            <button onClick={closeMergeInfo} className="w-full py-3 rounded-xl font-bold mt-4" style={{ backgroundColor: C.ember, color: "#FFFFFF" }}>
+              확인
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- 장바구니: 삭제 되돌리기 / 알림 안내 ---------- */}
+      {view === "shopping" && (
+        <div
+          aria-live="polite"
+          className="fixed left-0 right-0 mx-auto flex items-center gap-4 px-5 py-3 rounded-2xl z-10 text-sm font-bold"
+          style={{
+            bottom: FLOATING_BUTTON_BOTTOM + 68, width: "fit-content", maxWidth: "88%",
+            backgroundColor: C.paper, color: "#FFFFFF", boxShadow: "0 4px 16px #00000055",
+            opacity: cartToastVisible ? 1 : 0,
+            transform: cartToastVisible ? "translateY(0)" : "translateY(16px)",
+            pointerEvents: cartToastVisible ? "auto" : "none",
+            visibility: cartToastVisible ? "visible" : "hidden",
+            transition: "opacity 0.25s ease, transform 0.25s ease, visibility 0.25s",
+          }}
+        >
+          <span className="min-w-0 truncate">{cartToast ? cartToast.text : ""}</span>
+          {cartToast && cartToast.undo && (
+            <button onClick={undoRemoveShoppingItem} className="shrink-0 py-1" style={{ color: "#F3DDBB", fontWeight: 700 }}>
+              되돌리기
+            </button>
+          )}
         </div>
       )}
 
@@ -3687,13 +3925,6 @@ export default function RecipeKeeper() {
                 <div className="rounded-xl p-3 flex flex-col gap-2" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
                   {shoppingList.map((item) => (
                     <div key={item.id} className="flex items-center gap-2 py-1" style={{ borderBottom: `1px dashed ${C.line}` }}>
-                      <input
-                        type="checkbox"
-                        checked={item.checked}
-                        onChange={(e) =>
-                          setShoppingList((prev) => prev.map((i) => (i.id === item.id ? { ...i, checked: e.target.checked } : i)))
-                        }
-                      />
                       <input
                         value={item.name}
                         onChange={(e) =>
