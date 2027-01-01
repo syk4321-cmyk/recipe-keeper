@@ -714,8 +714,6 @@ function openCoupangSearch(query) {
   return openInShoppingApp(getCoupangSearchUrl(query), getCoupangAppSearchUrl(query));
 }
 
-const COUPANG_RED = "#E5231B";
-
 // 레시피 상세의 구매 버튼 — 쿠키 채팅 버튼 옆에 떠 있고, 뭐 하는 버튼인지 알 수 있게 글자를 같이 보여줘요.
 function IngredientBuyButton({ onClick }) {
   return (
@@ -1031,8 +1029,6 @@ export default function RecipeKeeper() {
   const [showPurchaseSheet, setShowPurchaseSheet] = useState(false);
   const [closingPurchaseSheet, setClosingPurchaseSheet] = useState(false);
   const [purchaseSheetItems, setPurchaseSheetItems] = useState([]); // [{id, name, amount}]
-  // [사러가기]를 눌러 쿠팡에 다녀온 재료 id — 돌아왔을 때 어디까지 봤는지 알 수 있게 (앱을 다시 켜면 초기화)
-  const [purchaseVisitedIds, setPurchaseVisitedIds] = useState([]);
   const closePurchaseSheet = useCallback(() => {
     setClosingPurchaseSheet(true);
     setTimeout(() => {
@@ -2528,7 +2524,7 @@ export default function RecipeKeeper() {
 
   const selectedRecipe = recipes.find((r) => r.id === selectedId);
 
-  // 재료 구매 시트를 연다. 다녀온 표시는 시트를 닫았다 열어도 남아 있어요.
+  // 재료 구매 시트를 연다.
   function openPurchaseSheet(items) {
     setPurchaseSheetItems(items);
     setShowPurchaseSheet(true);
@@ -2549,11 +2545,6 @@ export default function RecipeKeeper() {
   function openCartPurchase() {
     const selected = shoppingList.filter((i) => notifSelectedIds.includes(i.id));
     openPurchaseSheet((selected.length ? selected : shoppingList).map((i) => ({ id: i.id, name: i.name, amount: i.amount })));
-  }
-
-  function goBuyOnCoupang(item) {
-    setPurchaseVisitedIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
-    openCoupangSearch(item.name);
   }
 
   // 알림 권한 확인 → 알림창에 목록 고정. 성공하면 true.
@@ -4553,29 +4544,22 @@ export default function RecipeKeeper() {
             </div>
             <p style={{ color: C.muted, fontSize: 13, marginBottom: 8 }}>누르면 쿠팡에서 그 재료를 검색해 드려요.</p>
             <div className="flex-1 overflow-y-auto min-h-0">
-              {purchaseSheetItems.map((item) => {
-                const visited = purchaseVisitedIds.includes(item.id);
-                return (
-                  <div key={item.id} className="flex items-center gap-3 py-2.5" style={{ borderBottom: `1px dashed ${C.line}` }}>
-                    <div className="flex-1 min-w-0">
-                      <div style={{ color: C.paper, fontFamily: "'Gowun Dodum', sans-serif" }}>{item.name}</div>
-                      {item.amount && <div style={{ color: C.muted, fontSize: 13 }}>{item.amount}</div>}
-                    </div>
-                    <button
-                      onClick={() => goBuyOnCoupang(item)}
-                      aria-label={visited ? `${item.name} 다녀옴, 쿠팡에서 다시 보기` : `${item.name} 쿠팡에서 사러가기`}
-                      className="h-10 rounded-xl text-sm font-bold shrink-0 flex items-center justify-center gap-1"
-                      style={{
-                        width: 92,
-                        backgroundColor: visited ? C.raised : COUPANG_RED,
-                        color: visited ? C.muted : "#FFFFFF",
-                      }}
-                    >
-                      {visited ? <><Check size={14} /> 다녀옴</> : "사러가기"}
-                    </button>
+              {purchaseSheetItems.map((item) => (
+                <div key={item.id} className="flex items-center gap-3 py-2.5" style={{ borderBottom: `1px dashed ${C.line}` }}>
+                  <div className="flex-1 min-w-0">
+                    <div style={{ color: C.paper, fontFamily: "'Gowun Dodum', sans-serif" }}>{item.name}</div>
+                    {item.amount && <div style={{ color: C.muted, fontSize: 13 }}>{item.amount}</div>}
                   </div>
-                );
-              })}
+                  <button
+                    onClick={() => openCoupangSearch(item.name)}
+                    aria-label={`${item.name} 쿠팡에서 사러가기`}
+                    className="h-10 px-4 rounded-xl text-sm font-bold shrink-0"
+                    style={{ backgroundColor: C.ember, color: "#FFFFFF" }}
+                  >
+                    사러가기
+                  </button>
+                </div>
+              ))}
             </div>
             <p className="shrink-0" style={{ color: C.muted, fontSize: 12, marginTop: 12, lineHeight: 1.5 }}>
               이 화면은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.
