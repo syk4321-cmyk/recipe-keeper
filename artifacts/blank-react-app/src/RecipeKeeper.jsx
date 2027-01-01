@@ -15,6 +15,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, terminate, clearIndexedDbPersistence } from "firebase/firestore";
 import { Capacitor } from "@capacitor/core";
+import { App as CapacitorApp } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { AppLauncher } from "@capacitor/app-launcher";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -903,6 +904,7 @@ export default function RecipeKeeper() {
   }, [view]);
 
   useEffect(() => {
+    const canUseNativeApp = Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("App");
     function handlePopState() {
       // 열려있는 팝업/시트가 있으면 화면 이동보다 그것부터 닫아요.
       // 코치마크가 떠있으면 뒤로가기로 코치마크부터 처리해요.
@@ -1005,6 +1007,15 @@ export default function RecipeKeeper() {
         return;
       }
       // 더 이상 돌아갈 화면이 없음 = 홈 화면. 두 번째 뒤로가기까지는 종료를 막고 안내만 보여줘요.
+      // 안내가 떠있는 동안 한번 더 누르면 앱을 종료해요. 가짜 히스토리가 여러 개 쌓여 있고
+      // Capacitor도 스스로 앱을 닫지 않아서, 앱에서는 exitApp을 직접 불러야 해요.
+      if (exitTimerRef.current && canUseNativeApp) {
+        clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+        setShowExitToast(false);
+        CapacitorApp.exitApp();
+        return;
+      }
       setShowExitToast(true);
       if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
       exitTimerRef.current = setTimeout(() => {
@@ -1014,7 +1025,17 @@ export default function RecipeKeeper() {
       }, 2000);
     }
     window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
+    // 안드로이드 앱: 더 돌아갈 히스토리가 없으면 popstate가 오지 않으므로, 그때는 직접 처리해요.
+    const backListener = canUseNativeApp
+      ? CapacitorApp.addListener("backButton", ({ canGoBack }) => {
+          if (canGoBack) window.history.back();
+          else handlePopState();
+        })
+      : null;
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      if (backListener) backListener.then((l) => l.remove()).catch(() => {});
+    };
   }, []);
 
   const [recipes, setRecipes] = useState([]);
