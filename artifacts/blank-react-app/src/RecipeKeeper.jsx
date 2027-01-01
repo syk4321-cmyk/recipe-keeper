@@ -714,19 +714,6 @@ function openCoupangSearch(query) {
   return openInShoppingApp(getCoupangSearchUrl(query), getCoupangAppSearchUrl(query));
 }
 
-// 레시피 상세의 구매 버튼 — 쿠키 채팅 버튼 옆에 떠 있고, 뭐 하는 버튼인지 알 수 있게 글자를 같이 보여줘요.
-function IngredientBuyButton({ onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      className="pointer-events-auto h-11 px-4 rounded-full flex items-center gap-1.5 text-sm font-bold shrink-0"
-      style={{ backgroundColor: C.card, color: C.ember, border: `1px solid ${C.line}`, boxShadow: "0 4px 14px #00000055" }}
-    >
-      <ShoppingCart size={16} /> 재료 구매
-    </button>
-  );
-}
-
 // 쿠키 AI 채팅 트리거 버튼 — public/icons/cookie-icon.png가 이미 원형 배경을 포함하고
 // 있어서, 버튼은 그 이미지를 rounded-full로 자른 원 안에 그대로 채워 넣기만 한다.
 function CookieAiButton({ onClick, ariaLabel }) {
@@ -2523,6 +2510,9 @@ export default function RecipeKeeper() {
   const notifSelectedCount = shoppingList.filter((i) => notifSelectedIds.includes(i.id)).length;
 
   const selectedRecipe = recipes.find((r) => r.id === selectedId);
+  const checkedIngredientCount = selectedRecipe
+    ? (selectedRecipe.ingredients || []).filter((ing) => checkedIngredients[ing.id]).length
+    : 0;
 
   // 재료 구매 시트를 연다.
   function openPurchaseSheet(items) {
@@ -2530,10 +2520,12 @@ export default function RecipeKeeper() {
     setShowPurchaseSheet(true);
   }
 
+  // 레시피에서도 체크한 재료가 있으면 그것만, 없으면 전부.
   function openIngredientPurchase() {
     if (!selectedRecipe) return;
+    const checked = selectedRecipe.ingredients.filter((ing) => checkedIngredients[ing.id]);
     openPurchaseSheet(
-      selectedRecipe.ingredients.map((ing) => ({
+      (checked.length ? checked : selectedRecipe.ingredients).map((ing) => ({
         id: ing.id,
         name: ing.name,
         amount: scaleAmount(ing.amount, viewServings / (selectedRecipe.servings || 2)),
@@ -3437,6 +3429,17 @@ export default function RecipeKeeper() {
                   </>
                 )}
               </div>
+              {/* 쿠팡으로 이어지는 버튼은 화면에 떠서 내용을 가리지 않게 재료 목록 바로 밑에 둬요. */}
+              {selectedRecipe.ingredients.length > 0 && (
+                <button
+                  onClick={openIngredientPurchase}
+                  className="w-full mt-2 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5"
+                  style={{ backgroundColor: C.emberSoft, color: C.ember }}
+                >
+                  <ShoppingCart size={16} />
+                  {checkedIngredientCount > 0 ? `선택한 ${checkedIngredientCount}개 구매하기` : "재료 구매하기"}
+                </button>
+              )}
             </div>
 
             <div className="mt-6 mb-10">
@@ -3482,13 +3485,10 @@ export default function RecipeKeeper() {
         </div>
       )}
 
-      {/* ---------- AI 채팅 + 재료 구매하기 플로팅 버튼 (재료 영역 우측 하단, 광고 배너/하단 네비 위) ---------- */}
+      {/* ---------- AI 채팅 플로팅 버튼 (재료 영역 우측 하단, 광고 배너/하단 네비 위) ---------- */}
       {view === "detail" && selectedRecipe && (
         <div className="fixed left-0 right-0 ck-shell mx-auto pointer-events-none z-10" style={{ bottom: FLOATING_BUTTON_BOTTOM }}>
           <div className="flex items-center justify-end gap-2 px-5">
-            {selectedRecipe.ingredients && selectedRecipe.ingredients.length > 0 && (
-              <IngredientBuyButton onClick={openIngredientPurchase} />
-            )}
             <CookieAiButton onClick={() => openChatSheet("recipe")} ariaLabel="쿠키에게 물어보기" />
           </div>
         </div>
@@ -4542,7 +4542,14 @@ export default function RecipeKeeper() {
               <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>재료 구매</h3>
               <button onClick={closePurchaseSheet} aria-label="닫기"><X size={22} color={C.muted} /></button>
             </div>
-            <p style={{ color: C.muted, fontSize: 13, marginBottom: 8 }}>누르면 쿠팡에서 그 재료를 검색해 드려요.</p>
+            {/* 수수료 고지는 목록보다 먼저, 본문보다 눈에 띄게 (쿠팡 파트너스·공정위 안내) */}
+            <p
+              className="shrink-0 rounded-xl px-3 py-2.5 mt-1 mb-2"
+              style={{ backgroundColor: C.card, color: C.paper, fontSize: 15, fontWeight: 700, lineHeight: 1.5 }}
+            >
+              이 화면은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.
+            </p>
+            <p className="shrink-0" style={{ color: C.muted, fontSize: 13, marginBottom: 4 }}>누르면 쿠팡에서 그 재료를 검색해 드려요.</p>
             <div className="flex-1 overflow-y-auto min-h-0">
               {purchaseSheetItems.map((item) => (
                 <div key={item.id} className="flex items-center gap-3 py-2.5" style={{ borderBottom: `1px dashed ${C.line}` }}>
@@ -4561,9 +4568,6 @@ export default function RecipeKeeper() {
                 </div>
               ))}
             </div>
-            <p className="shrink-0" style={{ color: C.muted, fontSize: 12, marginTop: 12, lineHeight: 1.5 }}>
-              이 화면은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.
-            </p>
           </div>
         </div>
       )}
