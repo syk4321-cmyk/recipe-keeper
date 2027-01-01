@@ -4549,7 +4549,6 @@ export default function RecipeKeeper() {
             >
               이 화면은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.
             </p>
-            <p className="shrink-0" style={{ color: C.muted, fontSize: 13, marginBottom: 4 }}>누르면 쿠팡에서 그 재료를 검색해 드려요.</p>
             <div className="flex-1 overflow-y-auto min-h-0">
               {purchaseSheetItems.map((item) => (
                 <div key={item.id} className="flex items-center gap-3 py-2.5" style={{ borderBottom: `1px dashed ${C.line}` }}>
