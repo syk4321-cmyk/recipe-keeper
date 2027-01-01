@@ -14,7 +14,7 @@ import {
   GoogleAuthProvider,
 } from "firebase/auth";
 import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, terminate, clearIndexedDbPersistence } from "firebase/firestore";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { AppLauncher } from "@capacitor/app-launcher";
@@ -22,6 +22,17 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import { auth, db } from "./firebase";
 import LoginScreen from "./LoginScreen";
+
+// 안드로이드 앱의 공유 받기 (android/.../ShareReceiverPlugin.java, 앱 1.3부터)
+const ShareReceiver = registerPlugin("ShareReceiver");
+
+// 공유로 넘어온 글자에서 링크를 찾아요. 링크가 없으면 link는 null이에요.
+function parseSharedText(raw) {
+  const text = (raw || "").trim();
+  if (!text) return null;
+  const match = text.match(/https?:\/\/\S+/);
+  return { link: match ? match[0].replace(/[)\].,]+$/, "") : null, text };
+}
 
 const C = {
   ink: "#FFFFFF",
@@ -1610,6 +1621,14 @@ export default function RecipeKeeper() {
   // 안드로이드 공유 시트에서 "쿡마크"를 선택해 열렸을 때(Web Share Target),
   // 주소에 담겨 온 링크/텍스트를 한 번만 읽어서 저장해둬요.
   const [pendingShare, setPendingShare] = useState(null);
+  const shareWaiting = !!pendingShare && ready && view === "preview" && !loading;
+  const [showShareNotice, setShowShareNotice] = useState(false);
+  useEffect(() => {
+    setShowShareNotice(shareWaiting);
+    if (!shareWaiting) return;
+    const t = setTimeout(() => setShowShareNotice(false), 4000);
+    return () => clearTimeout(t);
+  }, [shareWaiting, pendingShare]);
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -1620,18 +1639,39 @@ export default function RecipeKeeper() {
         .trim();
       // 새로고침해도 같은 공유가 반복 실행되지 않도록 주소를 바로 정리해요.
       window.history.replaceState(null, "", window.location.pathname);
-      if (!combined) return;
-      const match = combined.match(/https?:\/\/\S+/);
-      const link = match ? match[0].replace(/[)\].,]+$/, "") : null;
-      setPendingShare({ link, text: combined });
+      const share = parseSharedText(combined);
+      if (share) setPendingShare(share);
     } catch (e) {}
+  }, []);
+  // 설치용 앱: 공유 목록에서 쿡마크를 고르면 앱이 꺼져 있었든 켜져 있었든 여기로 와요.
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable("ShareReceiver")) return;
+    let handle;
+    let removed = false;
+    ShareReceiver.addListener("shareReceived", (event) => {
+      const share = parseSharedText(event?.text);
+      if (share) setPendingShare(share);
+    }).then((h) => { if (removed) h.remove(); else handle = h; }).catch(() => {});
+    return () => { removed = true; if (handle) handle.remove(); };
   }, []);
 
   // 데이터 로딩이 끝나면(로그인 + 기존 레시피 목록 준비 완료) 대기 중이던 공유를 처리해요.
   useEffect(() => {
     if (!ready || !pendingShare) return;
+    // 레시피를 작성·수정 중이거나 다른 레시피를 정리 중이면, 그 내용이 덮이지 않게 끝날 때까지 기다려요.
+    if (view === "preview" || loading) return;
+    // 처음 설치한 사람은 첫 안내와 버튼 안내가 끝난 뒤에 담아요. (안내를 닫으면 홈으로 이동해서 정리한 내용이 사라져요)
+    if (showOnboarding || showCoachmark) return;
     const share = pendingShare;
     setPendingShare(null);
+    // 앱을 쓰던 중에 공유가 들어올 수 있어서, 열려 있던 시트를 먼저 정리해요.
+    setShowPurchaseSheet(false);
+    setShowPurchasePickerSheet(false);
+    if (showChatSheetRef.current) closeChatSheet();
+    if (showFolderManageRef.current) closeFolderManage();
+    if (showCategoryManageRef.current) closeCategoryManage();
+    setShowTextBox(false);
+    setShowLinkBox(false);
     if (share.link && isBareLink(share.link)) {
       setShowAddSheet(true);
       setShowLinkBox(true);
@@ -1645,7 +1685,7 @@ export default function RecipeKeeper() {
       setShowTextBox(true);
       setTextInput(share.text);
     }
-  }, [ready, pendingShare]);
+  }, [ready, pendingShare, view, loading, showOnboarding, showCoachmark]);
 
   useEffect(() => {
     if (!ready) return;
@@ -5007,6 +5047,21 @@ export default function RecipeKeeper() {
           </div>
         </div>
       )}
+
+      {/* ---------- 작성 중에 공유가 들어왔을 때 안내 ---------- */}
+      <div
+        aria-hidden={!showShareNotice}
+        className="fixed left-0 right-0 mx-auto px-5 py-3 rounded-2xl z-40 text-sm font-bold text-center"
+        style={{
+          top: 72, width: "fit-content", maxWidth: "88%", pointerEvents: "none",
+          backgroundColor: C.ember, color: "#FFFFFF", boxShadow: "0 4px 16px #00000055",
+          opacity: showShareNotice ? 1 : 0,
+          transform: showShareNotice ? "translateY(0)" : "translateY(-16px)",
+          transition: "opacity 0.25s ease, transform 0.25s ease",
+        }}
+      >
+        이 레시피를 마치면 공유한 레시피를 이어서 정리할게요
+      </div>
 
       {/* ---------- 뒤로가기 한번 더 누르면 종료 안내 ---------- */}
       {showExitToast && (
