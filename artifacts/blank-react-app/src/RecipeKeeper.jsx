@@ -619,6 +619,7 @@ async function openInNewTab(url) {
 // 장바구니에서 고른 재료를 알림창에 메모장처럼 띄워두고 쇼핑몰(앱)로 한 번만 넘어가게 한다.
 // 알림 플러그인은 v1.2(versionCode 8) 이후 앱에만 들어 있으므로, 이전 버전 앱(원격 로딩으로
 // 같은 웹 코드를 받음)이나 일반 웹에서는 버튼 자체를 숨긴다.
+const CART_UNDO_MS = 6000; // "되돌리기" 안내가 떠 있는 시간
 const SHOPPING_NOTIF_ID = 4201;
 const SHOPPING_NOTIF_CHANNEL_ID = "shopping_list_v2";
 const SHOPPING_NOTIF_ACTION_TYPE = "COOKMARK_SHOPPING";
@@ -1880,7 +1881,7 @@ export default function RecipeKeeper() {
       setShoppingNotifItems(next);
       saveShoppingNotifItems(next);
     };
-    const timer = setTimeout(apply, 5300);
+    const timer = setTimeout(apply, CART_UNDO_MS + 300);
     const onHide = () => { if (document.visibilityState === "hidden") apply(); };
     document.addEventListener("visibilitychange", onHide);
     return () => {
@@ -2488,32 +2489,39 @@ export default function RecipeKeeper() {
     if (cartAddInputRef.current) cartAddInputRef.current.focus(); // 이어서 여러 개 넣을 수 있게
   }
 
-  // X로 지우기 — 잘못 눌렀을 때 몇 초 안에 되돌릴 수 있어요.
-  function removeShoppingItem(item) {
-    const index = shoppingList.findIndex((i) => i.id === item.id);
-    if (index < 0) return;
-    const wasSelected = notifSelectedIds.includes(item.id);
-    const prevNotifItems = (shoppingNotifItems || []).some((n) => n.id === item.id) ? shoppingNotifItems : null;
-    setShoppingList((prev) => prev.filter((i) => i.id !== item.id));
-    setNotifSelectedIds((prev) => prev.filter((id) => id !== item.id));
-    showCartToast({ text: `${item.name} 지웠어요`, undo: { item, index, wasSelected, prevNotifItems } }, 5000);
+  // 지우기(X 하나 / 선택 삭제 / 전체삭제) — 잘못 눌렀을 때 몇 초 안에 되돌릴 수 있어요.
+  function removeShoppingItems(items) {
+    const ids = new Set(items.map((i) => i.id));
+    const removed = shoppingList.map((item, index) => ({ item, index })).filter(({ item }) => ids.has(item.id));
+    if (!removed.length) return;
+    const undo = {
+      removed,
+      selectedIds: notifSelectedIds.filter((id) => ids.has(id)),
+      prevNotifItems: (shoppingNotifItems || []).some((n) => ids.has(n.id)) ? shoppingNotifItems : null,
+    };
+    setShoppingList((prev) => prev.filter((i) => !ids.has(i.id)));
+    setNotifSelectedIds((prev) => prev.filter((id) => !ids.has(id)));
+    showCartToast({ text: removed.length === 1 ? `${removed[0].item.name} 지웠어요` : `재료 ${removed.length}개 지웠어요`, undo }, CART_UNDO_MS);
   }
-  function undoRemoveShoppingItem() {
+  function undoRemoveShoppingItems() {
     const undo = cartToast && cartToast.undo;
     if (!undo) return;
     clearTimeout(cartToastTimerRef.current);
     setCartToastVisible(false);
     setShoppingList((prev) => {
-      if (prev.some((i) => i.id === undo.item.id)) return prev;
       const next = [...prev];
-      next.splice(Math.min(undo.index, next.length), 0, undo.item);
+      // 앞자리부터 차례로 끼워 넣으면 원래 순서로 돌아와요.
+      undo.removed.forEach(({ item, index }) => {
+        if (!next.some((i) => i.id === item.id)) next.splice(Math.min(index, next.length), 0, item);
+      });
       return next;
     });
-    if (undo.wasSelected) setNotifSelectedIds((prev) => [...prev, undo.item.id]);
-    // 알림에 있던 재료였고 알림이 아직 떠 있으면 알림에도 다시 넣어요.
-    if (undo.prevNotifItems && shoppingNotifItems && !shoppingNotifItems.some((n) => n.id === undo.item.id)) {
-      const keep = new Set([...shoppingNotifItems.map((n) => n.id), undo.item.id]);
-      pinShoppingNotif(undo.prevNotifItems.filter((n) => keep.has(n.id)));
+    if (undo.selectedIds.length) setNotifSelectedIds((prev) => [...new Set([...prev, ...undo.selectedIds])]);
+    // 알림에서 이미 빠졌다면(알림이 아직 떠 있을 때만) 다시 넣어요.
+    const removedIds = new Set(undo.removed.map(({ item }) => item.id));
+    const pinned = new Set((shoppingNotifItems || []).map((n) => n.id));
+    if (undo.prevNotifItems && pinned.size && undo.prevNotifItems.some((n) => removedIds.has(n.id) && !pinned.has(n.id))) {
+      pinShoppingNotif(undo.prevNotifItems.filter((n) => pinned.has(n.id) || removedIds.has(n.id)));
     }
   }
 
@@ -3710,13 +3718,35 @@ export default function RecipeKeeper() {
                   <ShoppingCart size={16} />
                   {notifSelectedCount > 0 ? `선택한 ${notifSelectedCount}개 구매하기` : "재료 구매하기"}
                 </button>
-                {notifSelectedCount > 0 && (
-                  <div className="flex justify-end">
-                    <button onClick={() => setNotifSelectedIds([])} className="px-2 pb-2 text-sm" style={{ color: C.muted, fontWeight: 700 }}>
-                      선택 해제
+                <div className="flex items-center justify-between mb-1 pl-3 pr-1">
+                  <label className="flex items-center gap-2 py-2 text-sm cursor-pointer" style={{ color: C.paper, fontWeight: 700 }}>
+                    <input
+                      type="checkbox"
+                      style={{ accentColor: C.ember }}
+                      checked={notifSelectedCount === shoppingList.length}
+                      ref={(el) => { if (el) el.indeterminate = notifSelectedCount > 0 && notifSelectedCount < shoppingList.length; }}
+                      onChange={() =>
+                        setNotifSelectedIds(notifSelectedCount === shoppingList.length ? [] : shoppingList.map((i) => i.id))
+                      }
+                    />
+                    전체선택
+                  </label>
+                  <div className="flex items-center">
+                    {notifSelectedCount > 0 && notifSelectedCount < shoppingList.length && (
+                      <button onClick={() => setNotifSelectedIds([])} className="px-2 py-2 text-sm" style={{ color: C.muted, fontWeight: 700 }}>
+                        선택 해제
+                      </button>
+                    )}
+                    <button
+                      onClick={() => removeShoppingItems(notifSelectedCount > 0 ? shoppingList.filter((i) => notifSelectedIds.includes(i.id)) : shoppingList)}
+                      className="px-2 py-2 text-sm flex items-center gap-1"
+                      style={{ color: "#C0392B", fontWeight: 700 }}
+                    >
+                      <Trash2 size={14} />
+                      {notifSelectedCount > 0 && notifSelectedCount < shoppingList.length ? `선택삭제 (${notifSelectedCount})` : "전체삭제"}
                     </button>
                   </div>
-                )}
+                </div>
                 <div className="rounded-xl p-3" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
                   {shoppingList.map((item) => (
                     <div
@@ -3738,7 +3768,7 @@ export default function RecipeKeeper() {
                         <span style={{ color: C.muted, fontSize: 13 }}>{(item.recipeTitles || []).join(", ")}</span>
                       </div>
                       <button
-                        onClick={() => removeShoppingItem(item)}
+                        onClick={() => removeShoppingItems([item])}
                         aria-label={`${item.name} 지우기`}
                         style={{ color: C.muted }}
                       >
@@ -3916,7 +3946,7 @@ export default function RecipeKeeper() {
           <span className="min-w-0 truncate py-1.5 pr-2">{cartToast ? cartToast.text : ""}</span>
           {cartToast && cartToast.undo && (
             <button
-              onClick={undoRemoveShoppingItem}
+              onClick={undoRemoveShoppingItems}
               className="shrink-0 h-9 px-3 rounded-full flex items-center gap-1 font-bold"
               style={{ backgroundColor: "#F3DDBB", color: C.paper }}
             >
