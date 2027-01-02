@@ -3785,7 +3785,7 @@ export default function RecipeKeeper() {
           className="fixed left-0 right-0 mx-auto flex items-center gap-3 pl-5 pr-3 py-2.5 rounded-2xl z-10 text-sm"
           style={{
             bottom: FLOATING_BUTTON_BOTTOM + 68, width: "fit-content", maxWidth: "88%",
-            backgroundColor: C.paper, color: "#FFFFFF", boxShadow: "0 4px 16px #00000055",
+            backgroundColor: C.ember, color: "#FFFFFF", boxShadow: "0 4px 16px #00000055",
             opacity: cartToastVisible ? 1 : 0,
             transform: cartToastVisible ? "translateY(0)" : "translateY(16px)",
             pointerEvents: cartToastVisible ? "auto" : "none",
