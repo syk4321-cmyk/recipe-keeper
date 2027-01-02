@@ -641,6 +641,9 @@ async function ensureShoppingNotifSetup() {
     description: "쇼핑몰에서 장볼 때 볼 수 있게 띄워두는 재료 목록",
     importance: 4, // 잠금화면과 팝업에도 보이게 (무음 알림은 삼성 "소리 알림만 표시" 설정에서 잠금화면에 안 나옴)
     visibility: 1, // 잠금화면에서 내용까지 표시
+    // 소리는 내지 않아요. 앱에 없는 소리 이름이라 재생할 게 없어 조용해요.
+    // (다음 앱 버전에서 res/raw/shopping_silent 무음 파일을 넣으면 더 확실해져요)
+    sound: "shopping_silent.ogg",
     vibration: false,
   });
   // 예전 무음 채널은 지워요. 만든 채널의 중요도는 나중에 바꿀 수 없어서 새 채널로 옮겼어요.
@@ -1838,7 +1841,7 @@ export default function RecipeKeeper() {
       next.length === shoppingNotifItems.length &&
       next.every((n, k) => n.name === shoppingNotifItems[k].name && n.amount === shoppingNotifItems[k].amount);
     if (same) return;
-    // 알림을 고칠 때마다 소리가 나므로, 재료를 연달아 지워도 한 번만 울리게 "되돌리기" 안내가 끝난 뒤 모아서 고쳐요.
+    // 알림을 고칠 때마다 팝업이 다시 뜨므로, 재료를 연달아 지워도 한 번만 뜨게 "되돌리기" 안내가 끝난 뒤 모아서 고쳐요.
     // 그 전에 앱을 벗어나면(쿠팡으로 이동 등) 바로 고쳐요.
     let done = false;
     const apply = async () => {
