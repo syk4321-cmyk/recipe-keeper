@@ -4,7 +4,7 @@ import {
   Loader2, Trash2, Search, FolderPlus, PencilLine, GripVertical,
   List, LayoutGrid, Settings2, ChefHat, Play, Pause, RotateCcw, ChevronRight,
   Lightbulb, ArrowBigUp, Flame, Sparkles, LogOut, Home, User, Share2, Link2, ArrowLeftRight,
-  Mail, FileText, ShieldCheck, Send, Info, Bell,
+  Mail, FileText, ShieldCheck, Send, Info, Bell, Undo2,
 } from "lucide-react";
 import {
   onAuthStateChanged,
@@ -3782,7 +3782,7 @@ export default function RecipeKeeper() {
       {view === "shopping" && (
         <div
           aria-live="polite"
-          className="fixed left-0 right-0 mx-auto flex items-center gap-4 px-5 py-3 rounded-2xl z-10 text-sm font-bold"
+          className="fixed left-0 right-0 mx-auto flex items-center gap-3 pl-5 pr-3 py-2.5 rounded-2xl z-10 text-sm"
           style={{
             bottom: FLOATING_BUTTON_BOTTOM + 68, width: "fit-content", maxWidth: "88%",
             backgroundColor: C.paper, color: "#FFFFFF", boxShadow: "0 4px 16px #00000055",
@@ -3793,10 +3793,14 @@ export default function RecipeKeeper() {
             transition: "opacity 0.25s ease, transform 0.25s ease, visibility 0.25s",
           }}
         >
-          <span className="min-w-0 truncate">{cartToast ? cartToast.text : ""}</span>
+          <span className="min-w-0 truncate py-1.5 pr-2">{cartToast ? cartToast.text : ""}</span>
           {cartToast && cartToast.undo && (
-            <button onClick={undoRemoveShoppingItem} className="shrink-0 py-1" style={{ color: "#F3DDBB", fontWeight: 700 }}>
-              되돌리기
+            <button
+              onClick={undoRemoveShoppingItem}
+              className="shrink-0 h-9 px-3 rounded-full flex items-center gap-1 font-bold"
+              style={{ backgroundColor: "#F3DDBB", color: C.paper }}
+            >
+              <Undo2 size={15} strokeWidth={2.5} /> 되돌리기
             </button>
           )}
         </div>
