@@ -4,7 +4,7 @@ import {
   Loader2, Trash2, Search, FolderPlus, PencilLine, GripVertical,
   List, LayoutGrid, Settings2, ChefHat, Play, Pause, RotateCcw, ChevronRight,
   Lightbulb, ArrowBigUp, Flame, Sparkles, LogOut, Home, User, Share2, Link2, ArrowLeftRight,
-  Mail, FileText, ShieldCheck, Send, Info, Bell, Undo2,
+  Mail, FileText, ShieldCheck, Send, Info, Bell, Undo2, Lock,
 } from "lucide-react";
 import {
   onAuthStateChanged,
@@ -3850,9 +3850,27 @@ export default function RecipeKeeper() {
           >
             <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>잠금화면에서도 볼 수 있어요</h3>
             <p style={{ color: C.muted, fontSize: 15, marginTop: 8, lineHeight: 1.6 }}>
-              알림에 띄운 장보기 목록은 잠금을 풀지 않아도 볼 수 있어요.
+              잠금을 풀지 않아도 장보기 목록이 이렇게 보여요.
             </p>
-            <div className="rounded-xl p-4 mt-4" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
+            {/* 잠금화면 예시 그림 (실제 캡처 대신 그려서, 어떤 폰에서도 선명하고 수정하기 쉽게) */}
+            <div
+              role="img"
+              aria-label="잠금화면 시계 아래에 쿡마크 장보기 목록 알림이 보이는 예시"
+              className="rounded-2xl px-3 pt-3 pb-4 mt-3"
+              style={{ backgroundColor: "#17131A" }}
+            >
+              <div className="flex justify-center"><Lock size={12} color="#FFFFFF" /></div>
+              <p className="text-center font-bold" style={{ color: "#FFFFFF", fontSize: 30, lineHeight: 1.2 }}>9:20</p>
+              <p className="text-center" style={{ color: "#FFFFFFCC", fontSize: 11 }}>1월 2일 토요일</p>
+              <div className="flex items-center gap-2.5 rounded-2xl px-3 py-2.5 mt-3" style={{ backgroundColor: "#3A363D" }}>
+                <img src="/icons/cookmark-192.png" alt="" className="w-8 h-8 rounded-lg shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold" style={{ color: "#FFFFFF", fontSize: 13 }}>🛒 쿡마크 장보기 (5)</p>
+                  <p style={{ color: "#FFFFFFDD", fontSize: 12, lineHeight: 1.45 }}>당근 2개 / 애호박 1개 / 양파 3개 / 두부 1모 / 대파 1대</p>
+                </div>
+              </div>
+            </div>
+            <div className="rounded-xl p-4 mt-3" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
               <p className="font-bold" style={{ color: C.paper, fontSize: 15 }}>재료가 안 보이면 폰 설정을 바꿔주세요</p>
               {[
                 <>폰의 <b>설정 → 알림 → 앱 알림 → 쿡마크</b>로 들어가요</>,
