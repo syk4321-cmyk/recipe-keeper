@@ -723,17 +723,17 @@ function openCoupangSearch(query) {
   return openInShoppingApp(getCoupangSearchUrl(query), getCoupangAppSearchUrl(query));
 }
 
-// 쿠키 AI 채팅 트리거 버튼 — public/icons/cookie-icon.png가 이미 원형 배경을 포함하고
-// 있어서, 버튼은 그 이미지를 rounded-full로 자른 원 안에 그대로 채워 넣기만 한다.
-function CookieAiButton({ onClick, ariaLabel }) {
+// 쿠키 AI 채팅을 여는 버튼 — 내용이나 배너 광고를 가리지 않게 화면에 띄우지 않고 제자리에 놓아요.
+// 열쇠 그림만으로는 무슨 버튼인지 알기 어려워서 글자를 같이 보여줘요.
+function CookieAiButton({ onClick, label, wide }) {
   return (
     <button
       onClick={onClick}
-      aria-label={ariaLabel}
-      className="pointer-events-auto w-14 h-14 rounded-full overflow-hidden shrink-0"
-      style={{ boxShadow: "0 4px 14px #00000055" }}
+      className={`flex items-center gap-2 text-sm font-bold shrink-0 ${wide ? "w-full justify-center py-2.5 rounded-xl" : "pl-1.5 pr-3.5 py-1.5 rounded-full"}`}
+      style={{ backgroundColor: C.card, color: C.ember, border: `1px solid ${C.line}` }}
     >
-      <img src="/icons/cookie-icon.png" alt="쿠키" className="w-full h-full object-cover" />
+      <img src="/icons/cookie-icon.png" alt="" className="w-7 h-7 rounded-full object-cover" />
+      {label}
     </button>
   );
 }
@@ -3498,6 +3498,10 @@ export default function RecipeKeeper() {
               )}
             </div>
 
+            <div className="mt-6">
+              <CookieAiButton wide onClick={() => openChatSheet("recipe")} label="이 레시피, 쿠키에게 묻기" />
+            </div>
+
             <div className="mt-6 mb-10">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold" style={{ color: C.paper }}>조리 방법</h3>
@@ -3537,15 +3541,6 @@ export default function RecipeKeeper() {
                 </div>
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* ---------- AI 채팅 플로팅 버튼 (재료 영역 우측 하단, 광고 배너/하단 네비 위) ---------- */}
-      {view === "detail" && selectedRecipe && (
-        <div className="fixed left-0 right-0 ck-shell mx-auto pointer-events-none z-10" style={{ bottom: FLOATING_BUTTON_BOTTOM }}>
-          <div className="flex items-center justify-end gap-2 px-5">
-            <CookieAiButton onClick={() => openChatSheet("recipe")} ariaLabel="쿠키에게 물어보기" />
           </div>
         </div>
       )}
@@ -3644,7 +3639,8 @@ export default function RecipeKeeper() {
         <div className="page-enter ck-page flex flex-col flex-1 pb-32">
           <div className="flex items-center gap-3 px-4 py-4">
             <button onClick={() => setView("home")}><ChevronLeft size={24} color={C.paper} /></button>
-            <span className="font-bold" style={{ color: C.paper }}>장바구니</span>
+            <span className="font-bold flex-1" style={{ color: C.paper }}>장바구니</span>
+            <CookieAiButton onClick={() => openChatSheet("cart")} label="쿠키에게 묻기" />
           </div>
           <div className="px-5">
             {shoppingList.length === 0 ? (
@@ -3934,7 +3930,7 @@ export default function RecipeKeeper() {
           aria-live="polite"
           className="fixed left-0 right-0 mx-auto flex items-center gap-3 pl-5 pr-3 py-2.5 rounded-2xl z-10 text-sm"
           style={{
-            bottom: FLOATING_BUTTON_BOTTOM + 68, width: "fit-content", maxWidth: "88%",
+            bottom: FLOATING_BUTTON_BOTTOM, width: "fit-content", maxWidth: "88%",
             backgroundColor: C.ember, color: "#FFFFFF", boxShadow: "0 4px 16px #00000055",
             opacity: cartToastVisible ? 1 : 0,
             transform: cartToastVisible ? "translateY(0)" : "translateY(16px)",
@@ -3953,15 +3949,6 @@ export default function RecipeKeeper() {
               <Undo2 size={15} strokeWidth={2.5} /> 되돌리기
             </button>
           )}
-        </div>
-      )}
-
-      {/* ---------- AI 채팅 플로팅 버튼 (장바구니 화면) ---------- */}
-      {view === "shopping" && (
-        <div className="fixed left-0 right-0 ck-shell mx-auto pointer-events-none z-10" style={{ bottom: FLOATING_BUTTON_BOTTOM }}>
-          <div className="flex items-center justify-end gap-2 px-5">
-            <CookieAiButton onClick={() => openChatSheet("cart")} ariaLabel="쿠키에게 장바구니 재료로 물어보기" />
-          </div>
         </div>
       )}
 
