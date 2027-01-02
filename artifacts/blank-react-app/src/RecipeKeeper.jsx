@@ -622,6 +622,7 @@ async function openInNewTab(url) {
 const SHOPPING_NOTIF_ID = 4201;
 const SHOPPING_NOTIF_CHANNEL_ID = "shopping_list_v2";
 const SHOPPING_NOTIF_ACTION_TYPE = "COOKMARK_SHOPPING";
+const SHOPPING_NOTIF_GUIDE_KEY = "ck_shoppingNotifGuideSeen";
 const SHOPPING_NOTIF_STORAGE_KEY = "ck_shoppingNotifItems";
 
 function canUseShoppingNotif() {
@@ -820,6 +821,7 @@ export default function RecipeKeeper() {
   const showDeleteAccountRef = useRef(false);
   const showCartAddRef = useRef(false);
   const showMergeInfoRef = useRef(false);
+  const showNotifGuideRef = useRef(false);
   // 로그인 직후 레시피를 서버에서 불러오다 실패했을 때, 그 직후에 자동으로
   // 실행되는 "저장" 이펙트가 빈 목록을 그대로 서버에 덮어쓰지 않도록 막는 플래그
   const skipNextRecipesSaveRef = useRef(false);
@@ -911,6 +913,11 @@ export default function RecipeKeeper() {
       if (showCartAddRef.current) {
         pushBackGuard();
         closeCartAdd();
+        return;
+      }
+      if (showNotifGuideRef.current) {
+        pushBackGuard();
+        closeNotifGuide();
         return;
       }
       if (showMergeInfoRef.current) {
@@ -1058,6 +1065,17 @@ export default function RecipeKeeper() {
   }, []);
   showCartAddRef.current = showCartAdd;
   showMergeInfoRef.current = showMergeInfo;
+  // 잠금화면에서 장보기 목록을 보는 방법 안내 — 처음 알림을 띄웠을 때 한 번, 그 뒤로는 ⓘ를 눌러서.
+  const [showNotifGuide, setShowNotifGuide] = useState(false);
+  const [closingNotifGuide, setClosingNotifGuide] = useState(false);
+  const closeNotifGuide = useCallback(() => {
+    setClosingNotifGuide(true);
+    setTimeout(() => {
+      setShowNotifGuide(false);
+      setClosingNotifGuide(false);
+    }, 260);
+  }, []);
+  showNotifGuideRef.current = showNotifGuide;
   // 알림에 띄우거나 구매할 재료로 고른 항목들의 id (앱을 다시 켜면 모두 풀린 상태로 시작)
   const [notifSelectedIds, setNotifSelectedIds] = useState([]);
   // { text, undo } — undo가 있으면 [되돌리기] 버튼을 보여줘요.
@@ -1669,6 +1687,7 @@ export default function RecipeKeeper() {
     setShowPurchaseSheet(false);
     setShowCartAdd(false);
     setShowMergeInfo(false);
+    setShowNotifGuide(false);
     if (showChatSheetRef.current) closeChatSheet();
     if (showFolderManageRef.current) closeFolderManage();
     if (showCategoryManageRef.current) closeCategoryManage();
@@ -2504,7 +2523,14 @@ export default function RecipeKeeper() {
     const items = (selected.length ? selected : shoppingList).map((i) => ({ id: i.id, name: i.name, amount: i.amount }));
     if (!items.length) return;
     const ok = await pinShoppingNotif(items);
-    if (ok) showCartToast({ text: `알림창에 ${items.length}개를 띄웠어요` }, 2500);
+    if (!ok) return;
+    let guideSeen = true;
+    try {
+      guideSeen = !!window.localStorage.getItem(SHOPPING_NOTIF_GUIDE_KEY);
+      window.localStorage.setItem(SHOPPING_NOTIF_GUIDE_KEY, "1");
+    } catch (e) {}
+    if (guideSeen) showCartToast({ text: `알림창에 ${items.length}개를 띄웠어요` }, 2500);
+    else setShowNotifGuide(true);
   }
 
   // 같은 이름(공백 무시, 대소문자 무시)의 항목을 하나로 합쳐요.
@@ -3652,16 +3678,26 @@ export default function RecipeKeeper() {
                   </button>
                 </div>
                 {canUseShoppingNotif() && (
-                  <button
-                    onClick={pinCartToNotif}
-                    className="w-full mb-2 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5"
-                    style={{ backgroundColor: C.emberSoft, color: C.ember }}
-                  >
-                    <Bell size={16} />
-                    {notifSelectedCount > 0
-                      ? `선택한 ${notifSelectedCount}개 알림에 띄우기`
-                      : `모두 알림에 띄우기 (${shoppingList.length})`}
-                  </button>
+                  <div className="relative mb-2">
+                    <button
+                      onClick={pinCartToNotif}
+                      className="w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5"
+                      style={{ backgroundColor: C.emberSoft, color: C.ember }}
+                    >
+                      <Bell size={16} />
+                      {notifSelectedCount > 0
+                        ? `선택한 ${notifSelectedCount}개 알림에 띄우기`
+                        : `모두 알림에 띄우기 (${shoppingList.length})`}
+                    </button>
+                    <button
+                      onClick={() => setShowNotifGuide(true)}
+                      aria-label="잠금화면에서 보는 방법"
+                      className="absolute right-0 top-0 h-full px-4 flex items-center"
+                      style={{ color: C.ember }}
+                    >
+                      <Info size={16} />
+                    </button>
+                  </div>
                 )}
                 {shoppingNotifError && (
                   <p style={{ color: "#C0392B", fontSize: 12, marginBottom: 8, lineHeight: 1.5 }}>{shoppingNotifError}</p>
@@ -3795,6 +3831,50 @@ export default function RecipeKeeper() {
             </p>
             <button onClick={closeMergeInfo} className="w-full py-3 rounded-xl font-bold mt-4" style={{ backgroundColor: C.ember, color: "#FFFFFF" }}>
               확인
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- 장바구니: 잠금화면에서 장보기 목록 보는 방법 ---------- */}
+      {(showNotifGuide || closingNotifGuide) && (
+        <div
+          className={`${closingNotifGuide ? "sheet-backdrop-out" : "sheet-backdrop"} fixed inset-0 flex items-end justify-center ck-backdrop z-20`}
+          style={{ backgroundColor: "#00000099" }}
+          onClick={closeNotifGuide}
+        >
+          <div
+            className={`${closingNotifGuide ? "sheet-content-out" : "sheet-content"} w-full rounded-t-3xl p-5 overflow-y-auto`}
+            style={{ backgroundColor: C.ink, border: `1px solid ${C.line}`, maxHeight: "90vh", wordBreak: "keep-all" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ fontFamily: "'Gowun Dodum', sans-serif", fontSize: 20, color: C.paper }}>잠금화면에서도 볼 수 있어요</h3>
+            <p style={{ color: C.muted, fontSize: 15, marginTop: 8, lineHeight: 1.6 }}>
+              알림에 띄운 장보기 목록은 잠금을 풀지 않아도 볼 수 있어요.
+            </p>
+            <div className="rounded-xl p-4 mt-4" style={{ backgroundColor: C.card, border: `1px solid ${C.line}` }}>
+              <p className="font-bold" style={{ color: C.paper, fontSize: 15 }}>재료가 안 보이면 폰 설정을 바꿔주세요</p>
+              {[
+                <>폰의 <b>설정 → 알림 → 앱 알림 → 쿡마크</b>로 들어가요</>,
+                <><b>잠긴 상태에서 알림 내용 표시</b>를 눌러요</>,
+                <><b>항상 표시</b>를 골라요</>,
+              ].map((step, i) => (
+                <div key={i} className="flex items-start gap-3 mt-3">
+                  <span
+                    className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-xs font-bold"
+                    style={{ backgroundColor: C.ember, color: "#FFFFFF" }}
+                  >
+                    {i + 1}
+                  </span>
+                  <p style={{ color: C.paper, fontSize: 15, lineHeight: 1.6 }}>{step}</p>
+                </div>
+              ))}
+            </div>
+            <p style={{ color: C.muted, fontSize: 13, marginTop: 8, lineHeight: 1.6 }}>
+              갤럭시 기준이에요. 폰에 따라 메뉴 이름이 조금 다를 수 있어요.
+            </p>
+            <button onClick={closeNotifGuide} className="w-full py-3 rounded-xl font-bold mt-4" style={{ backgroundColor: C.ember, color: "#FFFFFF" }}>
+              알겠어요
             </button>
           </div>
         </div>
