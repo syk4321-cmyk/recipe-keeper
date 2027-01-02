@@ -620,6 +620,7 @@ async function openInNewTab(url) {
 // 알림 플러그인은 v1.2(versionCode 8) 이후 앱에만 들어 있으므로, 이전 버전 앱(원격 로딩으로
 // 같은 웹 코드를 받음)이나 일반 웹에서는 버튼 자체를 숨긴다.
 const SHOPPING_NOTIF_ID = 4201;
+const SHOPPING_NOTIF_CHANNEL_ID = "shopping_list_v2";
 const SHOPPING_NOTIF_ACTION_TYPE = "COOKMARK_SHOPPING";
 const SHOPPING_NOTIF_STORAGE_KEY = "ck_shoppingNotifItems";
 
@@ -635,12 +636,15 @@ let shoppingNotifSetupDone = false;
 async function ensureShoppingNotifSetup() {
   if (shoppingNotifSetupDone) return;
   await LocalNotifications.createChannel({
-    id: "shopping",
+    id: SHOPPING_NOTIF_CHANNEL_ID,
     name: "장보기 목록",
     description: "쇼핑몰에서 장볼 때 볼 수 있게 띄워두는 재료 목록",
-    importance: 2, // 소리·진동 없이 알림창에만 표시
+    importance: 4, // 잠금화면과 팝업에도 보이게 (무음 알림은 삼성 "소리 알림만 표시" 설정에서 잠금화면에 안 나옴)
+    visibility: 1, // 잠금화면에서 내용까지 표시
     vibration: false,
   });
+  // 예전 무음 채널은 지워요. 만든 채널의 중요도는 나중에 바꿀 수 없어서 새 채널로 옮겼어요.
+  await LocalNotifications.deleteChannel({ id: "shopping" }).catch(() => {});
   await LocalNotifications.registerActionTypes({
     types: [{ id: SHOPPING_NOTIF_ACTION_TYPE, actions: [{ id: "edit", title: "장바구니 수정" }] }],
   });
@@ -653,7 +657,7 @@ async function showShoppingNotification(items) {
     notifications: [
       {
         id: SHOPPING_NOTIF_ID,
-        channelId: "shopping",
+        channelId: SHOPPING_NOTIF_CHANNEL_ID,
         // 바로 띄우는 알림이라 정확한 알람이 필요 없음. 빼면(기본값 true) 플러그인이
         // 켤 수도 없는 "알람 및 리마인더" 권한 화면을 열어버림
         isExactNotification: false,
@@ -1834,7 +1838,12 @@ export default function RecipeKeeper() {
       next.length === shoppingNotifItems.length &&
       next.every((n, k) => n.name === shoppingNotifItems[k].name && n.amount === shoppingNotifItems[k].amount);
     if (same) return;
-    (async () => {
+    // 알림을 고칠 때마다 소리가 나므로, 재료를 연달아 지워도 한 번만 울리게 "되돌리기" 안내가 끝난 뒤 모아서 고쳐요.
+    // 그 전에 앱을 벗어나면(쿠팡으로 이동 등) 바로 고쳐요.
+    let done = false;
+    const apply = async () => {
+      if (done) return;
+      done = true;
       const showing = await isShoppingNotifShowing();
       if (!showing || next.length === 0) {
         if (showing) await LocalNotifications.cancel({ notifications: [{ id: SHOPPING_NOTIF_ID }] }).catch(() => {});
@@ -1842,10 +1851,20 @@ export default function RecipeKeeper() {
         saveShoppingNotifItems(null);
         return;
       }
-      await showShoppingNotification(next).catch(() => {});
+      try {
+        await ensureShoppingNotifSetup();
+        await showShoppingNotification(next);
+      } catch (e) {}
       setShoppingNotifItems(next);
       saveShoppingNotifItems(next);
-    })();
+    };
+    const timer = setTimeout(apply, 5300);
+    const onHide = () => { if (document.visibilityState === "hidden") apply(); };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onHide);
+    };
   }, [shoppingList, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!cartAddedFlash) return;
@@ -2470,7 +2489,7 @@ export default function RecipeKeeper() {
     });
     if (undo.wasSelected) setNotifSelectedIds((prev) => [...prev, undo.item.id]);
     // 알림에 있던 재료였고 알림이 아직 떠 있으면 알림에도 다시 넣어요.
-    if (undo.prevNotifItems && shoppingNotifItems) {
+    if (undo.prevNotifItems && shoppingNotifItems && !shoppingNotifItems.some((n) => n.id === undo.item.id)) {
       const keep = new Set([...shoppingNotifItems.map((n) => n.id), undo.item.id]);
       pinShoppingNotif(undo.prevNotifItems.filter((n) => keep.has(n.id)));
     }
